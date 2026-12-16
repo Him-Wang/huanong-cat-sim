@@ -23,6 +23,7 @@ const scripts = [
   'assets/cat-lowpoly-data.js',
   'assets/cat-three.js',
   'assets/chaos-world.js',
+  'assets/scau-models.js',
   'src/game-core.js'
 ];
 

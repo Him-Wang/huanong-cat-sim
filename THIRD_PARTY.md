@@ -7,9 +7,10 @@
 - **项目**：SCAU Four Seasons — 华南农业大学五山校区三维建模
 - **仓库**：<https://github.com/KevinYoung-Kw/scau-four-seasons>
 - **许可**：GPL-3.0（见 [vendor/SCAU-Four-Seasons-LICENSE.txt](vendor/SCAU-Four-Seasons-LICENSE.txt)），工具部分另见 [vendor/SCAU-Four-Seasons-LICENSE-MIT.txt](vendor/SCAU-Four-Seasons-LICENSE-MIT.txt)
-- **使用内容**：`web/dist/wushan-ride.html` 的打包版本（地图数据、校园渲染引擎、导航/碰撞网格、四季与光照）。本项目的 `vendor/wushan-ride.html` 即该文件。
+- **使用内容**：`web/dist/wushan-ride.html` 的打包版本（地图数据、校园渲染引擎、导航/碰撞网格、四季与光照，以及 `rideStops` 停车点数据）。本项目的 `vendor/wushan-ride.html` 即该文件。
+- **原版电动车 / 行人模型**：可骑电动车“小蓝”的网格（`blue` 组）和 `life` 网格里的行人模型（cell 43 单人、cell 46 双人）都提取自这份校园地图数据。本项目复制了它们的数据后做了黄色/蓝色车漆、行人分组与衣服换色；模型几何与贴图来源仍是 SCAU Four Seasons（GPLv3）。
 - **对应源代码**：上游仓库为公开源代码。本项目额外发布的构建输入包括 `vendor/wushan-ride.html`（内嵌的校园引擎产物）和本项目自己的全部源码；校园引擎的 Blender/Python/Web 源文本可以在上方仓库取得。
-- **改动**：本项目的构建只在校园页末尾注入新的游戏层（`src/`）与保留的模型资源；校园地图内容本身未改动。
+- **改动**：本项目的构建在校园页末尾注入新的游戏层（`src/`）与保留的模型资源；另外对校园引擎做了两处最小改动：解码时暂存 `blue`/`life` 原始顶点数据供 `assets/scau-models.js` 复用；渲染 `life` 网格时可通过 `window.__simHideMapPeople` 隐藏原静态行人的 cell 43/46（由动态行人取代）。校园地图几何、贴图与导航数据本身未改动。
 - **署名**：SCAU Four Seasons 的作者与贡献者，以及原项目的参考照片/记录提供者。
 
 ## 猫模型
@@ -34,7 +35,8 @@
 - 新的游戏层 `src/game-core.js`：角色控制器、相机、3D 道具碰撞、渲染同步、HUD/UI 逻辑、差事/通缉/无人机/生命循环、触屏摇杆等。
 - 新的界面 `src/ui.css`、`src/ui.html`。
 - 3D 可拆道具、校卫队无人机、3D 碎片（`assets/chaos-world.js` 的视觉/模型层；旧的随机平台逻辑不再在游戏层使用）。
-- 青蓝色共享电动车低模、上车/骑行/电量/铃铛/下车系统与骑乘碰撞（本项目编写，没有使用第三方电动车模型或贴图）。
+- 从校园原版模型提取/换色电动车与行人（`assets/scau-models.js`）、按原版 `rideStops` 停放黄/蓝两车、猫眼骑行、独立电量、加电/刹车/铃铛/下车与骑乘碰撞（模型来源见上；其余逻辑为本项目编写）。
+- 动态行人的随机少量生成、按原版步态摆动四肢的顶点着色器、按可通行网格对覆盖层物体做建筑视线遮挡、T 贴贴互动（本项目编写）。
 - 猫模型渲染器 `assets/cat-three.js` 中保留的模型绑定与其上新增的“只隐藏猫模型、不清空场景”开关。
 - 背景音乐/音效：全部由 Web Audio API 程序合成（没有第三方音频文件）。
 - 项目 README、构建脚本和 favicon。

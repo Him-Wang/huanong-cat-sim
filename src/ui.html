@@ -2,6 +2,7 @@
 <div id="catShadow"></div>
 <div id="hgHitFlash"></div>
 <div id="hgWantedFlash"></div>
+<div id="hgSpeedFx"></div>
 <div id="hgCrosshair"></div>
 <div id="hgFloatLayer"></div>
 
@@ -34,12 +35,18 @@
     <div class="hg-cash"><span>小鱼干</span><b id="hgCash">0</b></div>
     <button class="hg-quit" id="hgQuit">退出</button>
   </div>
-  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · F 站立</div>
+  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · T 贴贴 · F 站立</div>
 </div>
 
 <div id="hgLabels"></div>
 <div id="hgVehicleLabels"></div>
+<div id="hgPeopleLabels"></div>
 <button id="hgRidePrompt" type="button"></button>
+<div id="hgBattery" class="blue">
+  <div class="bat-head"><span id="hgBatteryName">小蓝</span><span class="bat-speed"><b id="hgBatterySpeed">0</b><i>km/h</i></span></div>
+  <div class="bat-row"><span class="bat-shell"><i id="hgBatteryFill"></i></span><span id="hgBatteryPct">100%</span></div>
+  <div class="bat-foot">共享电动车 · 电量</div>
+</div>
 
 <div id="hgMini" class="hg-panel">
   <canvas id="hgMiniCanvas" width="368" height="368"></canvas>
@@ -80,9 +87,10 @@
       校卫队无人机会追来，跑远或甩掉通缉，再接下一单差事。<br>
       <span class="gold">全新重写：移动、相机、碰撞、渲染同步与全部界面。</span><br>
       2 种 3D 猫模型（毛绒猫 / 方块猫）× 5 只猫角色；方块猫四肢/头/尾独立关节，支持后腿站立。<br>
-      键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 镜头回正。<br>
-      校园站点附近停着<span class="gold">共享电动车</span>：靠近按 R 或点标签上车，W 加速、A/D 转向、Shift 加电、S 刹车、R 下车。<br>
-      <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图：SCAU Four Seasons（GPLv3）</span>
+      键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 回正 · Shift 自动前冲（A/D 转向）。<br>
+      原版停车点停着<span class="gold">小蓝</span>和<span class="gold">黄小黄</span>（沿用校园原版电动车模型）：按 R 上车，W/S/A/D 驾驶，Shift 加电，R/F 下车，Q/E 可切猫眼。<br>
+      路上会随机出现少量原版校园<span class="gold">行人</span>，按真实步态走动；靠近按 T 贴贴。物品、电动车和行人都会被建筑正常遮挡。<br>
+      <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图/原版车与人：SCAU Four Seasons（GPLv3）</span>
     </div>
   </div>
 </div>

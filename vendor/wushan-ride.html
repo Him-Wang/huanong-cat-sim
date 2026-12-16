@@ -1667,6 +1667,18 @@ async function openWorld(canvas){
   const packed=new Uint8Array(bytes,4+len);
   if(id==='pond')petalNormals(packed,groups);
   if(id==='blue')bikeNormals(packed);
+  // 华农猫模拟器：把原版小蓝电动车和三个校园人物的 CPU 顶点留一份给游戏层复用，
+  // 不额外解压/复制整张 45MB 的 life 网格（只拷两个人物 cell）。
+  if(id==='blue')window.__scauBikeRaw={groups,packed};
+  if(id==='life'){
+   let __ofs=0,__cells={};
+   for(let __gi=0;__gi<groups.length;__gi++){
+    const __n=groups[__gi][0];
+    if(__gi===43||__gi===46)__cells[__gi]={group:groups[__gi],bytes:packed.slice(__ofs*14,(__ofs+__n)*14)};
+    __ofs+=__n;
+   }
+   window.__scauPeopleRaw=__cells;
+  }
   let vao=gl.createVertexArray();gl.bindVertexArray(vao);
   if(id==="blue"){let at=setDigits(packed,940);dial={at,vbo:send(packed),last:940}}else send(packed);
   for(let [a,n,t,o]of [[0,3,gl.SHORT,0],[1,4,gl.UNSIGNED_BYTE,6],[2,3,gl.BYTE,10]]){
@@ -1834,7 +1846,10 @@ async function openWorld(canvas){
      const bike=m.id=='blue';
      if(bike&&(!cycle||pass==2||pass==1&&uniforms.radius>100))continue;
      gl.bindVertexArray(m.vao);if(u.fine!=null)gl.uniform1f(u.fine,m.level>=2?1:0);
+     let __ci=-1;
      for(let c of m.cells){
+       __ci++;
+       if(window.__simHideMapPeople&&m.id==='life'&&(__ci===43||__ci===46))continue;
        if(c.summer&&season!=c.summer||!bike&&!visible(c.center,c.r))continue;
 
        if(m.level>=2&&Math.hypot(...subtract(c.center,eye))-c.r>(pass==1?200:184))continue;

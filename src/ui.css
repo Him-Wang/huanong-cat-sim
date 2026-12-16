@@ -31,6 +31,10 @@ body.sim-mode .wash{display:none}
 #hgWantedFlash{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .38s;
   box-shadow:inset 0 0 190px rgba(255,35,45,.75),inset 0 0 340px rgba(255,35,45,.32)}
 #hgWantedFlash.on{opacity:.62}
+#hgSpeedFx{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;transition:opacity .12s linear;mix-blend-mode:screen;
+  background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0deg,rgba(255,255,255,.34) .38deg,rgba(255,255,255,0) 1.15deg,rgba(255,255,255,0) 7.8deg);
+  -webkit-mask-image:radial-gradient(ellipse at center,transparent 0 34%,#000 100%);
+  mask-image:radial-gradient(ellipse at center,transparent 0 34%,#000 100%)}
 #hgCrosshair{position:fixed;left:50%;top:50%;z-index:10;width:20px;height:20px;margin:-10px 0 0 -10px;pointer-events:none;display:none}
 #hgCrosshair:before,#hgCrosshair:after{content:"";position:absolute;background:rgba(255,255,255,.75);box-shadow:0 0 2px #000}
 #hgCrosshair:before{left:9px;top:0;width:2px;height:20px}
@@ -92,6 +96,35 @@ body.sim-mode .wash{display:none}
 #hgRidePrompt.on{display:block}
 #hgRidePrompt b{color:#79f3f7;margin-right:4px}
 #hgRidePrompt small{display:block;color:rgba(255,255,255,.48);font-size:9.5px;letter-spacing:.06em;margin-top:2px}
+/* 电动车电池：独立电量表（不再占用人的体力条） */
+#hgBattery{display:none;position:fixed;right:18px;top:152px;z-index:24;width:184px;padding:10px 12px 8px;pointer-events:none;
+  border:1px solid rgba(170,237,250,.35);border-radius:5px;background:linear-gradient(160deg,rgba(7,17,24,.94),rgba(4,10,15,.9));
+  box-shadow:0 12px 30px rgba(0,0,0,.32);font-family:Bahnschrift,"Microsoft YaHei",sans-serif}
+#hgBattery.on{display:block}
+#hgBattery .bat-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#hgBattery .bat-head #hgBatteryName{font:800 13px "Microsoft YaHei",sans-serif;letter-spacing:.06em;color:#9beeff}
+#hgBattery.yellow .bat-head #hgBatteryName{color:#ffd276}
+.bat-speed b{font:800 16px Bahnschrift,"Arial Narrow",sans-serif;color:#eefcff;font-variant-numeric:tabular-nums}
+.bat-speed i{font-style:normal;font-size:9px;letter-spacing:.08em;color:rgba(255,255,255,.5);margin-left:3px}
+#hgBattery .bat-row{display:flex;align-items:center;gap:12px;margin-top:8px}
+.bat-shell{position:relative;display:block;flex:1;height:31px;padding:3px;border:2px solid rgba(172,238,250,.7);border-radius:6px;background:rgba(0,8,12,.7)}
+.bat-shell:after{content:"";position:absolute;right:-8px;top:8px;width:5px;height:11px;border-radius:0 2px 2px 0;background:rgba(172,238,250,.7)}
+.bat-shell i{display:block;height:100%;width:100%;border-radius:2px;background:linear-gradient(90deg,#3187ee,#a8e6ff);transition:width .16s linear;box-shadow:0 0 12px rgba(80,200,255,.35)}
+#hgBattery.yellow .bat-shell{border-color:rgba(255,211,122,.75)}
+#hgBattery.yellow .bat-shell:after{background:rgba(255,211,122,.75)}
+#hgBattery.yellow .bat-shell i{background:linear-gradient(90deg,#f2a91e,#ffe59a);box-shadow:0 0 12px rgba(255,190,60,.35)}
+#hgBattery.low .bat-shell{border-color:rgba(255,105,90,.85)}
+#hgBattery.low .bat-shell i{background:linear-gradient(90deg,#ff4d45,#ffa089)}
+#hgBattery .bat-row>span:last-child{font:800 14px Bahnschrift,sans-serif;color:#eafcff;min-width:45px;text-align:right;font-variant-numeric:tabular-nums}
+#hgBattery .bat-foot{margin-top:5px;font-size:8.5px;letter-spacing:.18em;color:rgba(255,255,255,.36)}
+#hgPeopleLabels{position:fixed;inset:0;z-index:12;pointer-events:none}
+.hg-label.person{border-color:rgba(255,213,139,.5);background:rgba(26,20,11,.9);color:#fff5df}
+.hg-label.person .ic{color:#ffd27a}
+.hg-label.person small{color:#ffe6ad}
+.hg-label.veh-y{border-color:rgba(255,207,112,.55);background:rgba(27,19,7,.9)}
+.hg-label.veh-y .ic{color:#ffd36e}
+.hg-label.veh-b{border-color:rgba(102,211,255,.55);background:rgba(5,17,26,.9)}
+.hg-label.veh-b .ic{color:#74dcff}
 
 /* ===== 小地图 + 生命/体力 ===== */
 #hgMini{position:fixed;left:18px;bottom:18px;z-index:22;width:198px;padding:7px 7px 8px;border-radius:4px;pointer-events:none}
@@ -129,7 +162,7 @@ body.sim-mode .wash{display:none}
 @media(pointer:coarse) and (min-width:761px){#hgJoy{bottom:276px}}
 
 /* ===== 物品标签 ===== */
-#hgLabels,#hgVehicleLabels{position:fixed;inset:0;z-index:12;pointer-events:none}
+#hgLabels,#hgVehicleLabels,#hgPeopleLabels{position:fixed;inset:0;z-index:12;pointer-events:none}
 .hg-label{position:absolute;display:none;align-items:center;gap:5px;transform:translate(-50%,-50%);
   padding:4px 9px;border-radius:3px;border:1px solid rgba(255,255,255,.16);background:rgba(7,10,15,.8);
   color:rgba(255,255,255,.8);font-size:10px;letter-spacing:.04em;cursor:pointer;pointer-events:auto;
@@ -235,6 +268,9 @@ body.sim-mode .wash{display:none}
   #hgStart{padding:20px 12px}
   .hg-hint{display:none}
   #hgRidePrompt.on{display:none}
+  #hgBattery{right:10px;top:124px;width:152px;padding:8px 9px 7px}
+  #hgBattery .bat-shell{height:26px}
+  #hgBattery .bat-speed b{font-size:14px}
   .hg-left{left:10px;top:10px;width:min(268px,55vw)}
   .hg-right{right:10px;top:10px}
   .hg-status{padding:7px 10px 7px 7px}
