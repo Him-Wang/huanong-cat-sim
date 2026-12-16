@@ -1,0 +1,85 @@
+<canvas id="catLayer"></canvas>
+<div id="catShadow"></div>
+<div id="hgHitFlash"></div>
+<div id="hgWantedFlash"></div>
+<div id="hgCrosshair"></div>
+<div id="hgFloatLayer"></div>
+
+<div id="hgHud">
+  <div class="hg-left">
+    <div class="hg-panel hg-status">
+      <div class="hg-avatar">🐈</div>
+      <div class="hg-status-main">
+        <div class="hg-name-line"><b id="hgCatName">白胖橘座</b><span id="hgPlace">华农牌坊</span></div>
+        <div class="hg-metrics">
+          <span>猫德<b id="hgMerit">0</b></span>
+          <span>拆家<b id="hgBreaks">0</b></span>
+          <span>位置<b id="hgZone">华农</b></span>
+        </div>
+      </div>
+    </div>
+    <div class="hg-panel hg-mission">
+      <div class="hg-kicker">差事</div>
+      <div class="hg-mtitle"><b id="hgMissionTitle">校园大扫除</b><span id="hgMissionProg">0/3</span></div>
+      <div class="hg-mdesc" id="hgMissionDesc">打碎 3 件垃圾，先挣点小鱼干。</div>
+      <div class="hg-mbar"><i id="hgMissionBar"></i></div>
+    </div>
+  </div>
+  <div class="hg-right">
+    <div class="hg-wanted" id="hgWanted">
+      <span class="wl">通缉</span>
+      <span class="hg-stars" id="hgStars"><span class="hg-star">★</span><span class="hg-star">★</span><span class="hg-star">★</span><span class="hg-star">★</span><span class="hg-star">★</span></span>
+      <span class="wn" id="hgWantedN"></span>
+    </div>
+    <div class="hg-cash"><span>小鱼干</span><b id="hgCash">0</b></div>
+    <button class="hg-quit" id="hgQuit">退出</button>
+  </div>
+  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · F 站立</div>
+</div>
+
+<div id="hgLabels"></div>
+
+<div id="hgMini" class="hg-panel">
+  <canvas id="hgMiniCanvas" width="368" height="368"></canvas>
+  <div class="hg-mini-cap"><span>五山校区</span><b id="hgMiniPlace">华农牌坊</b></div>
+  <div class="hg-vitals">
+    <div class="hg-vital hp"><span>生命</span><span class="vt"><i id="hgHealthBar"></i></span></div>
+    <div class="hg-vital st"><span>体力</span><span class="vt"><i id="hgStaminaBar"></i></span></div>
+  </div>
+</div>
+
+<div id="hgJoy"><i id="hgJoyKnob"></i></div>
+
+<div id="hgAbilities">
+  <button class="hg-ability" data-act="jump"><span class="ic">↥</span><span>跳</span></button>
+  <button class="hg-ability" data-act="sprint"><span class="ic">»</span><span>冲</span></button>
+  <button class="hg-ability" data-act="cat"><span class="ic">🐾</span><span>换猫</span></button>
+  <button class="hg-ability" data-act="stand"><span class="ic">◉</span><span>立</span></button>
+  <button class="hg-ability" data-act="view"><span class="ic">◉</span><span>视角</span></button>
+  <button class="hg-ability" data-act="sound"><span class="ic">♪</span><span>喵</span></button>
+  <button class="hg-ability attack" data-act="attackBtn"><span class="ic">✦</span><span>拆</span></button>
+</div>
+
+<div id="hgToast"></div>
+<div id="hgBanner"><div class="k">差事</div><div class="t" id="hgBannerTitle"></div><div class="d" id="hgBannerDesc"></div></div>
+
+<div id="hgStart">
+  <div class="hg-start-inner">
+    <div class="hg-start-kicker">SCAU · OPEN WORLD</div>
+    <h1 class="hg-start-title">华农猫<em>模拟器</em></h1>
+    <div class="hg-start-sub">开放世界 · 通缉 · 拆家 · 校园猫生</div>
+    <div class="hg-roster" id="hgRoster"></div>
+    <div class="hg-stats" id="hgStats"></div>
+    <div class="hg-selectors" id="hgSelectors"></div>
+    <button id="hgStartBtn" disabled>正在加载三维校园…</button>
+    <div class="hg-start-note">
+      真实华农五山校区 3D 地图 · 可破坏的 3D 单车、花盆、长椅、路灯、垃圾箱。<br>
+      清理<span class="g">垃圾</span>得小鱼干和猫德；拆<span class="r">公物</span>会掉猫德、升通缉，<br>
+      校卫队无人机会追来，跑远或甩掉通缉，再接下一单差事。<br>
+      <span class="gold">全新重写：移动、相机、碰撞、渲染同步与全部界面。</span><br>
+      2 种 3D 猫模型（毛绒猫 / 方块猫）× 5 只猫角色；方块猫四肢/头/尾独立关节，支持后腿站立。<br>
+      键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 镜头回正。<br>
+      <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图：SCAU Four Seasons（GPLv3）</span>
+    </div>
+  </div>
+</div>

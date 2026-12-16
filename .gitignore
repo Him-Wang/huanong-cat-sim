@@ -1,0 +1,11 @@
+# local QA / automation harnesses (not part of the published game)
+/probe.html
+/automation-test.html
+/shot.html
+/shots/
+/huanong-cat-sim-v2.html
+
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

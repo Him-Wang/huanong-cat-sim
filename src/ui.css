@@ -1,0 +1,243 @@
+/* 华农猫模拟器 v2 — 重写后的全屏游戏层 */
+:root{
+  --hg-bg:#070a0f; --hg-panel:rgba(8,12,18,.86); --hg-line:rgba(255,255,255,.13);
+  --hg-txt:#f5f2e9; --hg-muted:rgba(245,242,233,.58); --hg-gold:#ffd34e;
+  --hg-red:#ff4d55; --hg-green:#69e39f; --hg-blue:#79a7ff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05070a;overflow:hidden}
+body{font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--hg-txt);-webkit-font-smoothing:antialiased}
+button{font:inherit}
+body.hg-grabbing #world{cursor:grabbing}
+
+/* 进入游戏后隐藏校园引擎自带界面，只留地图 */
+body.sim-mode header, body.sim-mode #season, body.sim-mode main,
+body.sim-mode #deck, body.sim-mode #instruments, body.sim-mode #guide,
+body.sim-mode #credits, body.sim-mode #pins, body.sim-mode #toast,
+body.sim-mode #ridePanel, body.sim-mode #landing, body.sim-mode #atlas,
+body.sim-mode #trip, body.sim-mode #drivePads, body.sim-mode #haltNote,
+body.sim-mode #labels, body.sim-mode #about, body.sim-mode #rides { display:none !important; }
+body.sim-mode #scene{position:fixed;inset:0}
+body.sim-mode #world{position:absolute;inset:0;width:100%;height:100%}
+body.sim-mode .wash{display:none}
+
+/* ===== 全屏层 ===== */
+#catLayer{position:fixed;inset:0;width:100%;height:100%;z-index:7;pointer-events:none}
+#catShadow{position:fixed;left:0;top:0;width:90px;height:36px;z-index:6;pointer-events:none;opacity:0;
+  background-repeat:no-repeat;background-position:center;background-size:100% 100%;
+  transition:opacity .08s linear;will-change:transform,opacity}
+#hgHitFlash{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;background:rgba(255,40,40,.16);transition:opacity .14s}
+#hgHitFlash.on{opacity:1}
+#hgWantedFlash{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:0;transition:opacity .38s;
+  box-shadow:inset 0 0 190px rgba(255,35,45,.75),inset 0 0 340px rgba(255,35,45,.32)}
+#hgWantedFlash.on{opacity:.62}
+#hgCrosshair{position:fixed;left:50%;top:50%;z-index:10;width:20px;height:20px;margin:-10px 0 0 -10px;pointer-events:none;display:none}
+#hgCrosshair:before,#hgCrosshair:after{content:"";position:absolute;background:rgba(255,255,255,.75);box-shadow:0 0 2px #000}
+#hgCrosshair:before{left:9px;top:0;width:2px;height:20px}
+#hgCrosshair:after{left:0;top:9px;width:20px;height:2px}
+
+/* ===== HUD 通用面板 ===== */
+.hg-panel{background:var(--hg-panel);border:1px solid var(--hg-line);box-shadow:0 10px 28px rgba(0,0,0,.28)}
+#hgHud{position:fixed;inset:0;z-index:20;pointer-events:none}
+.hg-left{position:absolute;left:18px;top:18px;width:294px;display:flex;flex-direction:column;gap:9px}
+.hg-status{display:flex;align-items:center;gap:10px;padding:9px 13px 9px 9px;border-radius:4px}
+.hg-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:50%;
+  background:#151b25;border:1px solid rgba(255,255,255,.22);font-size:19px;overflow:hidden}
+.hg-status-main{min-width:0;flex:1}
+.hg-name-line{display:flex;align-items:baseline;gap:9px;white-space:nowrap;overflow:hidden}
+.hg-name-line b{font:700 14px "Microsoft YaHei",sans-serif;letter-spacing:.04em}
+.hg-name-line span{font-size:10.5px;color:var(--hg-muted);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis}
+.hg-metrics{display:flex;gap:13px;margin-top:5px;font-size:10.5px;color:var(--hg-muted);letter-spacing:.08em}
+.hg-metrics b{color:var(--hg-txt);font:700 13px Bahnschrift,"Microsoft YaHei",sans-serif;margin-left:4px;font-variant-numeric:tabular-nums}
+.hg-metrics .neg b{color:#ff9b7a}
+.hg-metrics i{font-style:normal}
+.hg-mission{padding:9px 13px 10px 14px;border-radius:0 4px 4px 0;border-left:3px solid var(--hg-gold)}
+.hg-kicker{font:800 9px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.26em;color:var(--hg-gold);margin-bottom:3px}
+.hg-mtitle{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hg-mtitle b{font:700 13px "Microsoft YaHei",sans-serif;letter-spacing:.05em}
+.hg-mtitle span{font:700 11px Bahnschrift,sans-serif;color:var(--hg-gold);white-space:nowrap}
+.hg-mdesc{font-size:10.5px;line-height:1.5;color:var(--hg-muted);margin-top:3px}
+.hg-mbar{height:3px;background:rgba(255,255,255,.14);margin-top:6px;overflow:hidden}
+.hg-mbar i{display:block;height:100%;width:0;background:var(--hg-gold);transition:width .25s}
+
+.hg-right{position:absolute;right:18px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.hg-wanted{display:flex;align-items:center;gap:5px;padding:5px 9px 5px 12px;border-radius:3px;
+  background:linear-gradient(270deg,rgba(6,9,14,.92),rgba(6,9,14,.6) 78%,rgba(6,9,14,0));
+  opacity:0;transform:translateX(12px);transition:opacity .2s,transform .2s}
+.hg-wanted.on{opacity:1;transform:none}
+.hg-wanted .wl{font:800 10px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.22em;color:var(--hg-gold);margin-right:3px;text-shadow:0 1px 2px #000}
+.hg-stars{display:flex;gap:1px;line-height:1}
+.hg-star{font-size:21px;line-height:1;color:rgba(255,255,255,.18);text-shadow:0 1px 3px #000;transform:scale(.93)}
+.hg-star.on{color:var(--hg-gold);text-shadow:0 0 8px rgba(255,196,50,.8),0 1px 3px #000}
+.hg-star.blink{animation:hgStar .28s steps(2,end) 5}
+@keyframes hgStar{50%{color:#fff}}
+.hg-wanted .wn{font:700 11px Bahnschrift,sans-serif;color:var(--hg-gold);min-width:15px;margin-left:2px}
+.hg-cash{display:flex;align-items:baseline;gap:7px;padding:4px 8px 4px 18px;border-radius:3px;
+  background:linear-gradient(270deg,rgba(6,9,14,.86),rgba(6,9,14,.3) 72%,rgba(6,9,14,0))}
+.hg-cash span{font-size:10px;letter-spacing:.1em;color:rgba(255,255,255,.76);text-shadow:0 1px 2px #000}
+.hg-cash b{font:800 25px Bahnschrift,"Arial Narrow",sans-serif;color:var(--hg-green);text-shadow:0 2px 0 rgba(0,0,0,.75);font-variant-numeric:tabular-nums}
+.hg-quit{border:1px solid rgba(255,255,255,.14);background:rgba(7,10,15,.55);color:rgba(255,255,255,.48);
+  font-size:10px;letter-spacing:.1em;padding:5px 11px;border-radius:3px;cursor:pointer;pointer-events:auto}
+.hg-quit:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+
+.hg-hint{position:absolute;left:50%;top:18px;transform:translateX(-50%);padding:7px 16px;border-radius:3px;
+  background:rgba(7,10,15,.78);border:1px solid rgba(255,255,255,.1);font-size:10.5px;letter-spacing:.06em;color:rgba(255,255,255,.68);
+  white-space:nowrap;text-shadow:0 1px 2px #000}
+.hg-hint b{color:var(--hg-gold);font-weight:700}
+
+/* ===== 小地图 + 生命/体力 ===== */
+#hgMini{position:fixed;left:18px;bottom:18px;z-index:22;width:198px;padding:7px 7px 8px;border-radius:4px;pointer-events:none}
+#hgMiniCanvas{display:block;width:184px;height:184px;border-radius:2px;background:#0b1119;border:1px solid rgba(0,0,0,.75);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.hg-mini-cap{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 1px;font-size:9.5px;letter-spacing:.1em;color:var(--hg-muted)}
+.hg-mini-cap b{color:var(--hg-txt);font-weight:600;letter-spacing:.02em}
+.hg-vitals{padding-top:7px;display:flex;flex-direction:column;gap:5px}
+.hg-vital{display:flex;align-items:center;gap:6px;font-size:9.5px;letter-spacing:.08em;color:rgba(255,255,255,.55)}
+.hg-vital .vt{flex:1;height:6px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.45);overflow:hidden;border-radius:1px}
+.hg-vital .vt i{display:block;height:100%;width:100%;transition:width .12s linear}
+.hg-vital.hp .vt i{background:linear-gradient(90deg,#2fca72,#9cf0c0)}
+.hg-vital.low .vt i{background:linear-gradient(90deg,#ff4747,#ff9b7d)}
+.hg-vital.st .vt i{background:linear-gradient(90deg,#ffd34e,#fff1ae)}
+
+/* ===== 能力按钮 ===== */
+#hgAbilities{position:fixed;right:20px;bottom:20px;z-index:23;display:flex;align-items:flex-end;gap:7px;pointer-events:none}
+.hg-ability{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:var(--hg-panel);
+  color:var(--hg-txt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  font-size:8.5px;letter-spacing:.04em;cursor:pointer;pointer-events:auto;transition:background .15s,border-color .15s,transform .08s}
+.hg-ability:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.35)}
+.hg-ability:active{transform:scale(.93)}
+.hg-ability .ic{font-size:15px;line-height:1}
+.hg-ability.on{border-color:var(--hg-gold);background:rgba(255,211,78,.2);color:#fff3c7}
+.hg-ability.attack{width:56px;height:56px;background:#e5484d;border-color:rgba(255,255,255,.35)}
+.hg-ability.attack:hover{background:#f25c61}
+
+/* ===== 触屏摇杆（仅粗细指针设备显示） ===== */
+#hgJoy{display:none;position:fixed;left:24px;bottom:214px;z-index:23;width:118px;height:118px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.18);background:rgba(8,12,18,.32);touch-action:none;pointer-events:auto;user-select:none}
+#hgJoy:before{content:"";position:absolute;inset:20px;border:1px solid rgba(255,255,255,.1);border-radius:50%}
+#hgJoyKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
+  background:rgba(255,255,255,.25);border:1px solid rgba(255,255,255,.42);box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none}
+@media(pointer:coarse){#hgJoy{display:block}}
+@media(pointer:coarse) and (min-width:761px){#hgJoy{bottom:276px}}
+
+/* ===== 物品标签 ===== */
+#hgLabels{position:fixed;inset:0;z-index:12;pointer-events:none}
+.hg-label{position:absolute;display:none;align-items:center;gap:5px;transform:translate(-50%,-50%);
+  padding:4px 9px;border-radius:3px;border:1px solid rgba(255,255,255,.16);background:rgba(7,10,15,.8);
+  color:rgba(255,255,255,.8);font-size:10px;letter-spacing:.04em;cursor:pointer;pointer-events:auto;
+  box-shadow:0 4px 12px rgba(0,0,0,.25);white-space:nowrap}
+.hg-label.good{border-color:rgba(105,227,159,.35)}
+.hg-label.bad{border-color:rgba(255,77,85,.35)}
+.hg-label .ic{color:var(--hg-red);font-size:12px}
+.hg-label.good .ic{color:var(--hg-green)}
+.hg-label:hover{background:rgba(20,27,38,.95);color:#fff}
+.hg-label small{color:var(--hg-gold);font-size:9px;margin-left:2px}
+
+/* ===== 通知/差事横幅 ===== */
+#hgToast{position:fixed;left:50%;bottom:92px;z-index:41;transform:translate(-50%,8px);opacity:0;
+  padding:8px 20px;border-radius:3px;background:rgba(5,8,12,.86);border-left:3px solid var(--hg-gold);
+  font-size:11.5px;letter-spacing:.05em;text-align:center;max-width:72vw;pointer-events:none;transition:opacity .2s,transform .2s}
+#hgToast.on{opacity:1;transform:translate(-50%,0)}
+#hgBanner{position:fixed;left:50%;top:25%;z-index:60;transform:translate(-50%,-45%) scale(.97);
+  min-width:310px;padding:17px 38px 16px;text-align:center;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,rgba(3,6,10,.95),rgba(3,6,10,.82));
+  border:1px solid rgba(255,255,255,.16);border-bottom:2px solid var(--hg-gold);
+  box-shadow:0 22px 60px rgba(0,0,0,.55);transition:opacity .28s,transform .28s}
+#hgBanner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#hgBanner .k{font:800 9.5px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.4em;color:var(--hg-gold)}
+#hgBanner .t{font:800 27px "Microsoft YaHei",sans-serif;letter-spacing:.06em;margin:6px 0 3px;text-shadow:0 2px 0 #000}
+#hgBanner .d{font-size:11.5px;color:rgba(255,255,255,.65)}
+#hgFloatLayer{position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden}
+.hg-float{position:absolute;font:800 13px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.03em;
+  text-shadow:0 1px 3px rgba(0,0,0,.9);transform:translate(-50%,-50%);animation:hgFloat .95s cubic-bezier(.2,.7,.2,1) forwards;white-space:nowrap}
+@keyframes hgFloat{0%{opacity:0;transform:translate(-50%,-25%) scale(.9)}18%{opacity:1}100%{opacity:0;transform:translate(-50%,-165%) scale(1.04)}}
+
+/* ===== 开场 ===== */
+#hgStart{position:fixed;inset:0;z-index:100;overflow:auto;padding:28px 18px;
+  background:radial-gradient(ellipse at 50% -10%,rgba(255,211,78,.10),transparent 52%),
+    radial-gradient(ellipse at 50% 112%,rgba(255,77,85,.08),transparent 55%),
+    linear-gradient(170deg,#05070a,#0b1017 55%,#05070a);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+#hgStart.hide{display:none}
+.hg-start-inner{width:min(1080px,100%);display:flex;flex-direction:column;align-items:center}
+.hg-start-kicker{font:800 10px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.4em;color:var(--hg-gold);margin-bottom:10px}
+.hg-start-title{font-family:"Bahnschrift","Arial Narrow","Microsoft YaHei",sans-serif;
+  font-weight:800;font-size:clamp(38px,5.8vw,68px);line-height:1.02;letter-spacing:-.02em;text-align:center;
+  margin:0 0 9px;text-shadow:0 4px 0 rgba(0,0,0,.7)}
+.hg-start-title em{font-style:normal;color:var(--hg-gold)}
+.hg-start-sub{font-size:11.5px;letter-spacing:.24em;color:rgba(255,255,255,.56);margin-bottom:24px;text-align:center}
+.hg-roster{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%;margin-bottom:16px}
+.hg-card{position:relative;width:176px;padding:10px 10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.11);
+  background:rgba(255,255,255,.035);cursor:pointer;transition:border-color .18s,background .18s,transform .18s;
+  display:flex;flex-direction:column;align-items:center;color:#fff}
+.hg-card:hover{background:rgba(255,255,255,.065);transform:translateY(-2px)}
+.hg-card.on{border-color:rgba(255,211,78,.78);background:rgba(255,211,78,.07);box-shadow:0 0 0 1px rgba(255,211,78,.2),0 18px 36px rgba(0,0,0,.22)}
+.hg-card canvas{display:block;width:148px;height:150px;pointer-events:none}
+.hg-card .badge{position:absolute;right:9px;top:9px;padding:2px 6px;border-radius:2px;background:rgba(0,0,0,.35);
+  font:700 9px Bahnschrift,sans-serif;letter-spacing:.08em;color:rgba(255,255,255,.65)}
+.hg-card .nm{font-size:13px;font-weight:700;letter-spacing:.04em;margin-top:3px;white-space:nowrap}
+.hg-card .ds{font-size:10px;color:var(--hg-muted);margin-top:3px;text-align:center;line-height:1.4;white-space:nowrap}
+.hg-card.on .badge{color:var(--hg-gold)}
+.hg-stats{width:min(1020px,100%);padding:11px 16px;border-radius:5px;background:rgba(6,9,14,.72);border:1px solid rgba(255,255,255,.1);margin-bottom:11px}
+.hg-stats-head{font-size:11.5px;letter-spacing:.04em;color:rgba(255,255,255,.55);margin-bottom:8px}
+.hg-stats-head b{color:var(--hg-gold);font-weight:700}
+.hg-stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 34px}
+.hg-stat{display:flex;align-items:center;gap:8px;font-size:10px;color:rgba(255,255,255,.52);letter-spacing:.08em}
+.hg-stat .track{flex:1;height:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.hg-stat .track i{display:block;height:100%;background:rgba(255,255,255,.68)}
+.hg-stat.hot .track i{background:var(--hg-red)}
+.hg-stat b{width:12px;text-align:right;color:rgba(255,255,255,.82);font:700 11px Bahnschrift,sans-serif}
+.hg-selectors{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:15px}
+.hg-selectors .lab{font-size:10px;letter-spacing:.14em;color:rgba(255,255,255,.42);margin:0 2px 0 9px}
+.hg-selectors .lab:first-child{margin-left:0}
+.hg-sel{border:1px solid rgba(255,255,255,.14);background:transparent;color:rgba(255,255,255,.55);
+  font-size:11px;letter-spacing:.06em;padding:6px 14px;border-radius:999px;cursor:pointer;transition:all .15s}
+.hg-sel:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+.hg-sel.on{border-color:rgba(255,211,78,.8);background:rgba(255,211,78,.15);color:#fff}
+#hgStartBtn{border:none;border-radius:4px;padding:15px 56px;background:var(--hg-gold);color:#090b0f;
+  font:800 14px "Bahnschrift","Microsoft YaHei",sans-serif;letter-spacing:.2em;cursor:pointer;
+  box-shadow:0 10px 34px rgba(255,211,78,.22),0 3px 0 #6f5a20;transition:transform .12s,box-shadow .2s,background .2s}
+#hgStartBtn:hover{transform:translateY(-1px);background:#ffe080}
+#hgStartBtn:active{transform:scale(.97)}
+#hgStartBtn:disabled{background:rgba(255,255,255,.18);color:rgba(255,255,255,.5);box-shadow:none;cursor:wait}
+.hg-start-note{margin-top:17px;max-width:620px;text-align:center;font-size:10.5px;line-height:1.85;color:rgba(255,255,255,.38)}
+.hg-start-note b{color:rgba(255,255,255,.66);font-weight:600}
+.hg-start-note .g{color:var(--hg-green)}
+.hg-start-note .r{color:#ff9b9b}
+.hg-start-note .gold{color:var(--hg-gold)}
+.hg-start-note .credit{color:rgba(255,255,255,.25);font-size:9.5px}
+
+/* ===== 响应式 ===== */
+@media(max-width:1100px){
+  .hg-card{width:154px}
+  .hg-card canvas{width:126px;height:130px}
+  .hg-card .ds{display:none}
+  .hg-card .nm{font-size:12px}
+}
+@media(max-width:760px){
+  .hg-card{width:128px;padding:8px 6px 10px}
+  .hg-card canvas{width:106px;height:112px}
+  .hg-card .nm{font-size:11px}
+  .hg-stats-grid{grid-template-columns:1fr}
+  .hg-start-title{font-size:40px}
+  .hg-start-sub{font-size:9.5px;letter-spacing:.16em}
+  #hgStart{padding:20px 12px}
+  .hg-hint{display:none}
+  .hg-left{left:10px;top:10px;width:min(268px,55vw)}
+  .hg-right{right:10px;top:10px}
+  .hg-status{padding:7px 10px 7px 7px}
+  .hg-avatar{width:30px;height:30px;font-size:16px}
+  .hg-name-line b{font-size:12px}
+  .hg-mission{padding:7px 10px 8px 11px}
+  .hg-mdesc{display:none}
+  .hg-cash b{font-size:21px}
+  #hgMini{left:10px;bottom:10px;width:150px;padding:6px}
+  #hgMiniCanvas{width:136px;height:136px}
+  #hgAbilities{right:10px;bottom:10px;gap:5px}
+  .hg-ability{width:38px;height:38px;font-size:8px}
+  .hg-ability.attack{width:50px;height:50px}
+  .hg-quit{display:none}
+  .hg-selectors{font-size:10px}
+  #hgToast{bottom:80px;font-size:10.5px;max-width:86vw}
+  #hgBanner{min-width:0;width:84vw;padding:14px 16px}
+  #hgBanner .t{font-size:22px}
+}
