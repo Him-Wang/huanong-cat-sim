@@ -296,35 +296,50 @@ function hasClearSight(x1, y1, x2, y2) {
   }
   return true;
 }
-/* 覆盖层没有校园引擎的深度缓冲，用可通行网格做视线遮挡：
-   相机到物体的连线上穿过建筑/水体/不可通行区，就把覆盖层里的物体隐藏。 */
-function sightBlocked(ex, ey, tx, ty) {
+/* 覆盖层没有校园引擎的深度缓冲，只能用可通行网格近似遮挡。
+   但水体、桥肩、路缘和花坛边也是“不可通行”，不应该挡住远处的东西。
+   只在下面两种情况下算遮挡：
+   1. 该点地面明显低于眼睛和目标（水面/桥下/低洼），不算；
+   2. 不可通行区域在视线垂直方向上有足够宽度（是建筑/墙体，不是窄栏杆）。 */
+function sightBlocked(ex, ey, tx, ty, ez, tz) {
   var dx = tx - ex, dy = ty - ey;
   var dist = Math.hypot(dx, dy);
   if (dist < 2.2) return false;
+  if (typeof ez !== 'number') ez = baseHeight(ex, ey) + 1.6;
+  if (typeof tz !== 'number') tz = baseHeight(tx, ty) + 0.6;
+  var low = Math.min(ez, tz) - 2.4;
+  var nx = -dy / (dist || 1), ny = dx / (dist || 1);
   var steps = Math.ceil(dist / 0.6);
   for (var i = 1; i < steps; i++) {
     var t = i / steps, s = t * dist;
     if (s < 0.9 || s > dist - 0.45) continue;
-    if (!walkablePoint(ex + dx * t, ey + dy * t)) return true;
+    var x = ex + dx * t, y = ey + dy * t;
+    if (walkablePoint(x, y)) continue;
+    if (baseHeight(x, y) < low) continue; // 水面/桥下，不挡视线
+    /* 视线两侧各看 1.2m，只有大部分都不可通行才算墙。桥栏杆/路缘这种窄条会放行。 */
+    var wide = 0;
+    for (var k = -2; k <= 2; k++) {
+      if (!walkablePoint(x + nx * k * 0.6, y + ny * k * 0.6)) wide++;
+    }
+    if (wide >= 4) return true;
   }
   return false;
 }
 function updateOcclusion(eye) {
-  var i, d;
+  var i, d, ez = eye[2];
   for (i = 0; i < ITEMS.length; i++) {
     var it = ITEMS[i];
     d = Math.hypot(it.x - eye[0], it.y - eye[1]);
-    it.occluded = d < 26 && sightBlocked(eye[0], eye[1], it.x, it.y);
+    it.occluded = d < 26 && sightBlocked(eye[0], eye[1], it.x, it.y, ez, it.z + 0.5);
   }
   for (i = 0; i < VEHICLES.length; i++) {
     var v = VEHICLES[i];
     d = Math.hypot(v.x - eye[0], v.y - eye[1]);
-    v.occluded = d < 50 && sightBlocked(eye[0], eye[1], v.x, v.y);
+    v.occluded = d < 50 && sightBlocked(eye[0], eye[1], v.x, v.y, ez, v.z + 0.9);
   }
   for (i = 0; i < PEOPLE.length; i++) {
     var p = PEOPLE[i];
-    p.occluded = sightBlocked(eye[0], eye[1], p.x, p.y);
+    p.occluded = sightBlocked(eye[0], eye[1], p.x, p.y, ez, p.z + p.height * 0.55);
   }
   if (G.riding) G.riding.occluded = G.catOccluded;
 }
@@ -476,7 +491,7 @@ function renderOverlay(viewArg, cycleArg) {
   ];
   var V = lookAt(eye, [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]], [0, 0, 1]);
   var distToCat = Math.hypot(eye[0] - G.x, eye[1] - G.y, eye[2] - (G.z + cameraFocusHeight()));
-  G.catOccluded = sightBlocked(eye[0], eye[1], G.x, G.y);
+  G.catOccluded = sightBlocked(eye[0], eye[1], G.x, G.y, eye[2], G.z + cameraFocusHeight());
   for (var oi = 0; oi < ITEMS.length; oi++) {
     var oit = ITEMS[oi];
     if (oit._prop) oit._prop.visible = !oit.broken && !oit.occluded;
@@ -2269,7 +2284,7 @@ window.__hg = {
     };
   },
   input: function (k, v) { keys[String(k).toLowerCase()] = !!v; },
-  sightBlocked: function (x1, y1, x2, y2) { return sightBlocked(x1, y1, x2, y2); },
+  sightBlocked: function (x1, y1, x2, y2, z1, z2) { return sightBlocked(x1, y1, x2, y2, z1, z2); },
   walkableAt: function (x, y) { return walkablePoint(x, y); },
   jump: jump,
   attack: attack,
@@ -2285,7 +2300,7 @@ window.__hg = {
   },
   items: function () {
     return ITEMS.map(function (it) {
-      return { x: it.x, y: it.y, z: it.z, kind: it.kind, good: it.good, broken: it.broken, r: it.r, h: it.h };
+      return { x: it.x, y: it.y, z: it.z, kind: it.kind, good: it.good, broken: it.broken, r: it.r, h: it.h, occluded: !!it.occluded };
     });
   },
   breakNearest: function (good) {
