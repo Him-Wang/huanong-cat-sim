@@ -15,6 +15,14 @@
   var PAINT = { blue: 0x037bdf, yellow: 0xffbb27 };
   var SHIRTS = [0x4f82d9, 0xe0a92f, 0xdb7595, 0x5fb178, 0x8a6bd9];
 
+  function skinAmount(r, g, b) {
+    /* r/g/b = 0..255 原始顶点色。只命中浅肤色/肤色阴影，不动白衬衫、米色短裤、棕发。 */
+    if (r < 145) return 0;
+    var a = Math.max(0, Math.min(1, (r - g - 24) / 16));
+    var c = Math.max(0, Math.min(1, (g - b - 6) / 10));
+    return a * c;
+  }
+
   function shadeColor(hex, mul) {
     var r = Math.min(255, Math.round(((hex >> 16) & 255) * mul));
     var g = Math.min(255, Math.round(((hex >> 8) & 255) * mul));
@@ -27,6 +35,7 @@
     var dv = new DataView(packed.buffer, packed.byteOffset + byteOffset, n * 14);
     var P = new Float32Array(n * 3);
     var C = new Float32Array(n * 3);
+    var S = opts.skinMask ? new Float32Array(n) : null;
     var i, a, p, r, g, b, x, y, z;
     for (i = 0; i < n; i++) {
       p = i * 14;
@@ -37,6 +46,7 @@
       if (opts.flip) { x = -x; y = -y; }
       P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
       r = dv.getUint8(p + 6); g = dv.getUint8(p + 7); b = dv.getUint8(p + 8);
+      if (S) S[i] = skinAmount(r, g, b);
       if (opts.paint !== undefined) {
         var pr = (opts.paint >> 16) & 255, pg = (opts.paint >> 8) & 255, pb = opts.paint & 255;
         if (Math.abs(r - 3) < 2 && Math.abs(g - 123) < 2 && Math.abs(b - 223) < 2) { r = pr; g = pg; b = pb; }
@@ -68,6 +78,7 @@
     var geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(P, 3));
     geo.setAttribute('color', new T.BufferAttribute(C, 3));
+    if (S) geo.setAttribute('aSkin', new T.BufferAttribute(S, 1));
     if (!opts.skipNormals) geo.computeVertexNormals();
     geo.computeBoundingSphere();
     return geo;
@@ -101,10 +112,11 @@
       if (z < minz) minz = z; if (z > maxz) maxz = z;
     }
     var cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-    var N = new Float32Array(n * 3), K = new Float32Array(n * 3);
+    var N = new Float32Array(n * 3), K = new Float32Array(n * 3), S = new Float32Array(n);
     for (i = 0; i < n; i++) {
       N[i * 3] = P[i * 3] - cx; N[i * 3 + 1] = P[i * 3 + 1] - cy; N[i * 3 + 2] = P[i * 3 + 2] - minz;
       var r = C[i * 3] * 255, g = C[i * 3 + 1] * 255, b = C[i * 3 + 2] * 255;
+      S[i] = skinAmount(r, g, b);
       if (opts.shirt !== undefined) {
         var lo = Math.min(r, g, b), hi = Math.max(r, g, b);
         if (lo > 188 && hi - lo < 32) { r = (opts.shirt >> 16) & 255; g = (opts.shirt >> 8) & 255; b = opts.shirt & 255; }
@@ -114,6 +126,7 @@
     var geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(N, 3));
     geo.setAttribute('color', new T.BufferAttribute(K, 3));
+    geo.setAttribute('aSkin', new T.BufferAttribute(S, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     geo.userData.height = maxz - minz;
@@ -192,7 +205,7 @@
     if (rc) {
       var geos = [];
       for (var vi = 0; vi < variants.length; vi++) {
-        geos.push(parseGeo(rc.group, rc.bytes, 0, { normalize: true, shirt: variants[vi] === null ? undefined : variants[vi] }));
+        geos.push(parseGeo(rc.group, rc.bytes, 0, { normalize: true, skinMask: true, shirt: variants[vi] === null ? undefined : variants[vi] }));
       }
       addModel(geos, 1.69);
     }
@@ -257,13 +270,17 @@
     return new T.Mesh(m.geos[idx], api.material);
   };
   var walkerUid = 0;
-  api.makeWalkerMaterial = function (height) {
+  api.makeWalkerMaterial = function (height, skinTint) {
+    var tint = skinTint || [1, 1, 1];
     var mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uPhase = { value: 0 };
       shader.uniforms.uWalk = { value: 0 };
       shader.uniforms.uH = { value: height };
-      shader.vertexShader = 'uniform float uPhase;\nuniform float uWalk;\nuniform float uH;\n' + shader.vertexShader.replace(
+      shader.uniforms.uSkinTint = { value: new T.Vector3(tint[0], tint[1], tint[2]) };
+      shader.vertexShader = 'uniform float uPhase;\nuniform float uWalk;\nuniform float uH;\nuniform vec3 uSkinTint;\nattribute float aSkin;\n' + shader.vertexShader
+        .replace('#include <color_vertex>', '#include <color_vertex>\n         vColor.rgb *= mix(vec3(1.0), uSkinTint, aSkin);')
+        .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vec3 hgP = transformed;

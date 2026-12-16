@@ -9,7 +9,7 @@
 <div id="hgHud">
   <div class="hg-left">
     <div class="hg-panel hg-status">
-      <div class="hg-avatar">🐈</div>
+      <div class="hg-avatar">猫</div>
       <div class="hg-status-main">
         <div class="hg-name-line"><b id="hgCatName">白胖橘座</b><span id="hgPlace">华农牌坊</span></div>
         <div class="hg-metrics">
@@ -60,37 +60,48 @@
 <div id="hgJoy"><i id="hgJoyKnob"></i></div>
 
 <div id="hgAbilities">
-  <button class="hg-ability" data-act="jump"><span class="ic">↥</span><span>跳</span></button>
-  <button class="hg-ability" data-act="sprint"><span class="ic">»</span><span>冲</span></button>
-  <button class="hg-ability" data-act="cat"><span class="ic">🐾</span><span>换猫</span></button>
-  <button class="hg-ability" data-act="stand"><span class="ic">◉</span><span>立</span></button>
-  <button class="hg-ability" data-act="view"><span class="ic">◉</span><span>视角</span></button>
-  <button class="hg-ability" data-act="sound"><span class="ic">♪</span><span>喵</span></button>
-  <button class="hg-ability attack" data-act="attackBtn"><span class="ic">✦</span><span>拆</span></button>
+  <button class="hg-ability" data-act="jump"><span>跳</span><small>空格</small></button>
+  <button class="hg-ability" data-act="sprint"><span>冲</span><small>Shift</small></button>
+  <button class="hg-ability" data-act="cat"><span>换猫</span><small>1–5</small></button>
+  <button class="hg-ability" data-act="stand"><span>立</span><small>F</small></button>
+  <button class="hg-ability" data-act="view"><span>视角</span><small>Q</small></button>
+  <button class="hg-ability" data-act="sound"><span>喵</span><small>听</small></button>
+  <button class="hg-ability attack" data-act="attackBtn"><span>拆</span><small>J</small></button>
 </div>
 
 <div id="hgToast"></div>
 <div id="hgBanner"><div class="k">差事</div><div class="t" id="hgBannerTitle"></div><div class="d" id="hgBannerDesc"></div></div>
 
 <div id="hgStart">
-  <div class="hg-start-inner">
-    <div class="hg-start-kicker">SCAU · OPEN WORLD</div>
-    <h1 class="hg-start-title">华农猫<em>模拟器</em></h1>
-    <div class="hg-start-sub">开放世界 · 通缉 · 拆家 · 校园猫生</div>
-    <div class="hg-roster" id="hgRoster"></div>
-    <div class="hg-stats" id="hgStats"></div>
-    <div class="hg-selectors" id="hgSelectors"></div>
-    <button id="hgStartBtn" disabled>正在加载三维校园…</button>
-    <div class="hg-start-note">
-      真实华农五山校区 3D 地图 · 可破坏的 3D 单车、花盆、长椅、路灯、垃圾箱 · 可骑的共享电动车。<br>
-      清理<span class="g">垃圾</span>得小鱼干和猫德；拆<span class="r">公物</span>会掉猫德、升通缉，<br>
-      校卫队无人机会追来，跑远或甩掉通缉，再接下一单差事。<br>
-      <span class="gold">全新重写：移动、相机、碰撞、渲染同步与全部界面。</span><br>
-      2 种 3D 猫模型（毛绒猫 / 方块猫）× 5 只猫角色；方块猫四肢/头/尾独立关节，支持后腿站立。<br>
-      键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 回正 · Shift 自动前冲（A/D 转向）。<br>
-      原版停车点停着<span class="gold">小蓝</span>和<span class="gold">黄小黄</span>（沿用校园原版电动车模型）：按 R 上车，W/S/A/D 驾驶，Shift 加电，R/F 下车，Q/E 可切猫眼。<br>
-      路上会随机出现少量原版校园<span class="gold">行人</span>，按真实步态走动；靠近按 T 贴贴。物品、电动车和行人都会被建筑正常遮挡。<br>
-      <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图/原版车与人：SCAU Four Seasons（GPLv3）</span>
+  <div class="hg-start-shell">
+    <div class="hg-start-header">
+      <div class="hg-brand">华南农业大学<span>五山校区</span></div>
+      <div class="hg-start-head-right">猫生开放世界 · 五山校区</div>
+    </div>
+    <div class="hg-start-main">
+      <section class="hg-start-lead">
+        <h1 class="hg-start-title">华农猫<span>模拟器</span></h1>
+        <p class="hg-start-tagline">在五山校区，当一只<br>不太讲武德的猫。</p>
+        <div class="hg-start-picks" id="hgSelectors"></div>
+        <button id="hgStartBtn" disabled>正在展开三维校园…</button>
+        <p class="hg-start-subnote">清理垃圾、拆掉公物、骑走小蓝。校卫队会来。</p>
+      </section>
+      <section class="hg-start-stage">
+        <div class="hg-stage-top"><span>当前猫</span><span id="hgStageIndex">01 / 05</span></div>
+        <canvas id="hgHeroCat"></canvas>
+        <div class="hg-stage-info">
+          <div class="hg-stage-name"><b id="hgStageName">白胖橘座</b><span id="hgStageDesc">慢吞吞，但一爪顶俩</span></div>
+          <div class="hg-stats" id="hgStats"></div>
+        </div>
+      </section>
+    </div>
+    <div class="hg-start-roster-wrap">
+      <div class="hg-start-roster-head"><span>选一只猫</span><span>1–5 快速切换</span></div>
+      <div class="hg-roster" id="hgRoster"></div>
+    </div>
+    <div class="hg-start-footer">
+      <span>真实华农五山校区 · 原版电动车与行人模型</span>
+      <span>猫模型 Vuena / kernelCAD · 地图 SCAU Four Seasons · GPLv3</span>
     </div>
   </div>
 </div>

@@ -1,8 +1,8 @@
 {
   "name": "huanong-cat-sim",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "华农猫模拟器 v2.2 — 真实华农五山校区 GTA 式开放世界猫游戏：原版黄蓝电动车、猫眼骑行、独立电量、行人步态与建筑遮挡",
+  "description": "华农猫模拟器 v2.3 — 真实华农五山校区 GTA 式开放世界猫游戏：新版开场与 HUD、手机自动模式、行人姓名与肤色、原版电动车与猫眼骑行",
   "scripts": {
     "build": "node src/build.js"
   }

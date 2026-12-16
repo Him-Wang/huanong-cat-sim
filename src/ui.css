@@ -290,3 +290,201 @@ body.sim-mode .wash{display:none}
   #hgBanner{min-width:0;width:84vw;padding:14px 16px}
   #hgBanner .t{font-size:22px}
 }
+
+/* ============================================================
+   v2.3 界面重做：纸张色开场 + 无渐变 HUD
+   ============================================================ */
+:root{
+  --hg-paper:#f2ecde; --hg-ink:#0f241b; --hg-forest:#1c4a35; --hg-coral:#d54b3b;
+  --hg-panel:rgba(9,22,16,.92); --hg-line:rgba(242,236,222,.13);
+  --hg-txt:#f5eedf; --hg-muted:rgba(245,238,223,.6); --hg-gold:#e8c78a;
+  --hg-red:#e25a49; --hg-green:#7cd7a4; --hg-blue:#82c6ff;
+}
+
+/* ---------- 开场 ---------- */
+#hgStart{
+  background:var(--hg-paper); color:var(--hg-ink); padding:0; display:block; overflow:auto;
+}
+#hgStart.hide{display:none}
+.hg-start-shell{min-height:100%; width:min(1480px,100%); margin:0 auto; padding:30px clamp(22px,4vw,64px) 22px; display:flex; flex-direction:column}
+.hg-start-header{display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:clamp(24px,4vh,48px)}
+.hg-brand{font:800 13px/1 "Microsoft YaHei","PingFang SC",sans-serif; letter-spacing:.07em}
+.hg-brand span{display:inline-block; margin-left:12px; padding:4px 9px; background:var(--hg-ink); color:var(--hg-paper); font-size:11px; font-weight:600; letter-spacing:.04em}
+.hg-start-head-right{display:flex; align-items:center; gap:16px; font-size:12px; color:rgba(15,36,27,.58)}
+.hg-start-head-right a{color:var(--hg-coral); font-weight:800; text-decoration:none; border-bottom:1px solid currentColor; padding-bottom:2px}
+.hg-start-main{flex:1 1 auto; width:100%; display:flex; align-items:center; gap:clamp(26px,4.4vw,76px); min-height:0; padding-bottom:clamp(22px,3.6vh,42px)}
+.hg-start-lead{flex:0 1 43%; min-width:0; display:flex; flex-direction:column; align-items:flex-start; max-width:640px}
+.hg-start-title{margin:0; font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif; font-weight:900; font-size:clamp(66px,8.6vw,138px); line-height:.86; letter-spacing:-.045em; color:var(--hg-ink); text-align:left; text-shadow:none}
+.hg-start-title span{display:block; color:var(--hg-coral)}
+.hg-start-tagline{margin:clamp(20px,3vh,34px) 0 0; font-size:clamp(19px,1.9vw,27px); line-height:1.48; font-weight:650; letter-spacing:-.02em}
+.hg-start-picks{display:flex; flex-wrap:wrap; gap:12px 28px; margin-top:clamp(20px,3.2vh,36px)}
+.hg-pick-group{display:flex; align-items:center; gap:12px}
+.hg-pick-label{font-size:12px; font-weight:700; color:rgba(15,36,27,.56)}
+.hg-pick-opts{display:flex; gap:2px; padding:3px; background:rgba(15,36,27,.09)}
+.hg-pick-opt{border:0; background:transparent; color:rgba(15,36,27,.55); font-size:12px; font-weight:700; padding:7px 11px; cursor:pointer; border-radius:2px; transition:background .14s,color .14s}
+.hg-pick-opt:hover{color:var(--hg-ink)}
+.hg-pick-opt.on{background:var(--hg-ink); color:var(--hg-paper)}
+#hgStartBtn{margin-top:clamp(22px,3.4vh,38px); align-self:flex-start; border:0; border-radius:2px; background:var(--hg-ink); color:var(--hg-paper); padding:18px 44px 18px 38px; font:800 17px/1 "Microsoft YaHei","PingFang SC",sans-serif; letter-spacing:.12em; cursor:pointer; box-shadow:none; transition:background .15s,transform .14s}
+#hgStartBtn:hover{background:var(--hg-coral); transform:translateY(-2px)}
+#hgStartBtn:active{transform:translateY(0)}
+#hgStartBtn:disabled{background:rgba(15,36,27,.18); color:rgba(15,36,27,.5); cursor:wait; transform:none}
+.hg-start-subnote{margin:16px 0 0; font-size:12px; line-height:1.7; color:rgba(15,36,27,.58); letter-spacing:.02em}
+.hg-start-stage{flex:1 1 57%; min-width:0; position:relative; overflow:hidden; background:var(--hg-forest); color:var(--hg-paper); border-radius:4px; padding:22px 26px 24px; display:flex; flex-direction:column; min-height:min(64vh,620px)}
+.hg-start-stage:before{content:""; position:absolute; left:50%; top:45%; width:min(61%,460px); aspect-ratio:1; border-radius:50%; background:#24563f; transform:translate(-50%,-50%)}
+.hg-stage-top{position:relative; z-index:1; display:flex; justify-content:space-between; gap:20px; font-size:11px; font-weight:650; color:rgba(242,236,222,.6); letter-spacing:.04em}
+#hgStageIndex{font-variant-numeric:tabular-nums}
+#hgHeroCat{position:relative; z-index:1; display:block; width:100%; height:clamp(240px,37vh,380px); flex:1; min-height:0}
+.hg-stage-info{position:relative; z-index:1; display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding-top:12px}
+.hg-stage-name b{display:block; font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif; font-size:clamp(25px,2.7vw,38px); font-weight:900; line-height:1.1; letter-spacing:-.03em}
+.hg-stage-name span{display:block; margin-top:6px; font-size:12px; color:rgba(242,236,222,.64)}
+.hg-stats{display:grid; grid-template-columns:1fr 1fr; gap:10px 22px; flex:1; max-width:360px; width:auto; padding:0; margin:0; background:transparent; border:0; border-radius:0}
+.hg-stat{display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:0; background:transparent; color:inherit; font-size:inherit; letter-spacing:0}
+.hg-stat .sl{font-size:10.5px; font-weight:650; color:rgba(242,236,222,.5)}
+.hg-stat .sv{font-size:20px; font-weight:800; line-height:1.1; color:var(--hg-paper); font-variant-numeric:tabular-nums}
+.hg-stat .sv small{font-size:10px; font-weight:600; margin-left:3px; color:rgba(242,236,222,.52)}
+.hg-stat .se{font-size:10px; color:rgba(242,236,222,.44)}
+.hg-start-roster-wrap{display:flex; align-items:center; gap:24px; padding-top:14px; border-top:1px solid rgba(15,36,27,.14)}
+.hg-start-roster-head{display:flex; flex-direction:column; gap:3px; min-width:110px; font-size:12px; font-weight:750}
+.hg-start-roster-head span:last-child{font-size:10px; font-weight:500; color:rgba(15,36,27,.45)}
+.hg-roster{display:flex; flex-wrap:wrap; justify-content:flex-start; gap:2px; flex:1; width:auto; margin:0}
+.hg-cat-tab{border:0; background:transparent; color:rgba(15,36,27,.5); display:flex; align-items:baseline; gap:8px; padding:10px 15px; border-radius:2px; font-size:13px; font-weight:750; cursor:pointer; transition:background .14s,color .14s}
+.hg-cat-tab small{font-size:10px; font-weight:500; opacity:.62; letter-spacing:.02em}
+.hg-cat-tab:hover{background:rgba(15,36,27,.07); color:var(--hg-ink)}
+.hg-cat-tab.on{background:var(--hg-ink); color:var(--hg-paper)}
+.hg-start-footer{display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; padding-top:16px; font-size:10px; color:rgba(15,36,27,.4); letter-spacing:.03em}
+
+/* ---------- HUD：去掉渐变与玻璃，收紧层级 ---------- */
+.hg-panel{background:var(--hg-panel); border:1px solid var(--hg-line); box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.hg-avatar{width:38px; height:38px; border-radius:2px; background:var(--hg-paper); border:0; color:var(--hg-ink); font:900 22px/1 "Noto Serif SC","Songti SC","STSong","SimSun",serif}
+.hg-name-line b{font-size:14px; letter-spacing:.02em}
+.hg-name-line span{font-size:10px; letter-spacing:.03em}
+.hg-metrics{gap:14px; font-size:10px; letter-spacing:.04em}
+.hg-metrics b{font-size:13px}
+.hg-mission{border-left:3px solid var(--hg-gold)}
+.hg-wanted, .hg-cash{background:var(--hg-panel); border:1px solid var(--hg-line); border-radius:2px; padding:5px 11px}
+.hg-wanted{opacity:0; transform:translateX(8px)}
+.hg-wanted.on{opacity:1; transform:none}
+.hg-wanted .wl{letter-spacing:.14em; font-weight:700}
+.hg-cash{gap:10px}
+.hg-cash b{font-size:25px; color:var(--hg-paper); text-shadow:none; letter-spacing:-.02em}
+.hg-cash span{letter-spacing:.04em}
+.hg-quit{border-radius:2px; background:rgba(9,22,16,.55)}
+.hg-hint{top:auto; bottom:16px; left:50%; padding:6px 13px; border-radius:2px; font-size:10px; white-space:nowrap; max-width:92vw; overflow:hidden; text-overflow:ellipsis; color:rgba(245,238,223,.58); background:rgba(9,22,16,.72)}
+.hg-hint b{color:var(--hg-gold)}
+#hgRidePrompt{border-radius:2px; border-color:rgba(124,215,164,.5); background:rgba(9,24,17,.94); box-shadow:none}
+#hgRidePrompt b{color:var(--hg-gold)}
+#hgBattery{border-radius:2px; background:rgba(9,24,17,.94); border-color:rgba(242,236,222,.16); box-shadow:none}
+.bat-shell i{background:#7fb8e8; box-shadow:none}
+#hgBattery.yellow .bat-shell i{background:#e7b551}
+#hgBattery.low .bat-shell i{background:var(--hg-red)}
+.hg-ability{width:50px; height:50px; border-radius:2px; background:var(--hg-panel); border:1px solid var(--hg-line); gap:2px; font-size:12px; font-weight:800; letter-spacing:.02em}
+.hg-ability span{line-height:1.1}
+.hg-ability small{font:500 8.5px/1 "Microsoft YaHei",sans-serif; opacity:.48; letter-spacing:.02em}
+.hg-ability .ic{display:none}
+.hg-ability:hover{background:#143524; border-color:rgba(242,236,222,.32)}
+.hg-ability.on{background:var(--hg-ink); border-color:var(--hg-gold); color:var(--hg-paper)}
+.hg-ability.attack{width:60px; height:60px; background:var(--hg-coral); border-color:transparent}
+.hg-ability.attack:hover{background:#e05a48}
+#hgToast{border-radius:2px; background:rgba(9,22,16,.92); border-left:3px solid var(--hg-gold); box-shadow:none}
+#hgBanner{background:var(--hg-panel); border:1px solid var(--hg-line); border-bottom:2px solid var(--hg-gold); box-shadow:0 18px 48px rgba(0,0,0,.4)}
+#hgMini{border-radius:2px}
+#hgMiniCanvas{border-radius:2px}
+#hgJoy{border-color:rgba(242,236,222,.2); background:rgba(9,22,16,.36)}
+#hgJoy:before{border-color:rgba(242,236,222,.14)}
+#hgJoyKnob{background:rgba(242,236,222,.28); border-color:rgba(242,236,222,.5); box-shadow:none}
+.hg-label{box-shadow:none; border-radius:2px; background:rgba(9,22,16,.9); border-color:rgba(242,236,222,.16); font-size:11px}
+.hg-label .dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--hg-muted); flex:none}
+.hg-label.good .dot{background:var(--hg-green)}
+.hg-label.bad .dot{background:var(--hg-red)}
+.hg-label.veh-b .dot{background:#6ec8ff}
+.hg-label.veh-y .dot{background:#f0c15a}
+.hg-label.person{border-color:rgba(242,236,222,.22); background:rgba(9,22,16,.9); color:var(--hg-paper)}
+.hg-label.person .dot{background:var(--hg-gold)}
+.hg-label.person small{color:var(--hg-gold)}
+.hg-label .ic{display:none}
+
+/* ---------- 手机 / 窄屏 ---------- */
+@media(max-width:1080px){
+  .hg-start-main{gap:30px}
+  .hg-start-lead{flex-basis:46%}
+  .hg-start-title{font-size:clamp(56px,8.6vw,100px)}
+  .hg-start-stage{min-height:0}
+  .hg-stage-info{flex-direction:column; align-items:flex-start; gap:14px}
+  .hg-stats{max-width:none; width:100%}
+}
+@media(max-width:900px), (orientation:portrait){
+  body{font-size:13px}
+  .hg-start-shell{padding:18px 16px 14px}
+  .hg-start-header{padding-bottom:20px}
+  .hg-start-head-right span{display:none}
+  .hg-start-head-right{font-size:10px; gap:10px}
+  .hg-brand{font-size:11px}
+  .hg-brand span{font-size:9.5px; margin-left:8px; padding:3px 6px}
+  .hg-start-main{flex-direction:column; align-items:stretch; gap:22px; padding-bottom:16px}
+  .hg-start-lead{flex:none; width:100%; max-width:none}
+  .hg-start-stage{flex:none; width:100%}
+  .hg-start-title{font-size:clamp(62px,18vw,96px)}
+  .hg-start-tagline{font-size:19px; margin-top:16px}
+  .hg-start-picks{margin-top:18px; gap:10px 14px}
+  .hg-pick-group{gap:8px}
+  .hg-pick-label{font-size:11px}
+  .hg-pick-opt{font-size:11px; padding:7px 9px}
+  #hgStartBtn{margin-top:20px; padding:15px 32px; font-size:15px}
+  .hg-start-subnote{font-size:10.5px; margin-top:12px}
+  .hg-start-stage{padding:14px}
+  .hg-start-stage:before{width:66%}
+  #hgHeroCat{height:215px; flex:none}
+  .hg-stage-top{font-size:10px}
+  .hg-stage-info{gap:10px; padding-top:8px}
+  .hg-stage-name b{font-size:26px}
+  .hg-stats{gap:8px 16px}
+  .hg-stat .sv{font-size:17px}
+  .hg-start-roster-wrap{flex-direction:column; align-items:stretch; gap:8px; padding-top:12px}
+  .hg-start-roster-head{flex-direction:row; align-items:baseline; justify-content:space-between; min-width:0}
+  .hg-roster{flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch}
+  .hg-cat-tab{white-space:nowrap; padding:9px 12px}
+  .hg-cat-tab small{display:none}
+  .hg-start-footer{flex-direction:column; gap:3px; padding-top:12px; font-size:9px}
+  .hg-left{left:10px; top:10px; width:min(270px,57vw); gap:6px}
+  .hg-status{padding:7px 9px 7px 7px; gap:8px}
+  .hg-avatar{width:30px; height:30px; font-size:17px}
+  .hg-name-line b{font-size:12px}
+  .hg-name-line span{font-size:9px}
+  .hg-metrics{gap:9px; font-size:9px; margin-top:4px}
+  .hg-metrics b{font-size:11px}
+  .hg-mission{padding:7px 9px 8px 10px}
+  .hg-kicker{font-size:8px; letter-spacing:.16em}
+  .hg-mtitle b{font-size:12px}
+  .hg-mtitle span{font-size:10px}
+  .hg-mdesc{display:none}
+  .hg-mbar{height:3px; margin-top:5px}
+  .hg-right{right:10px; top:10px; gap:5px}
+  .hg-wanted{padding:4px 8px}
+  .hg-star{font-size:17px}
+  .hg-cash{padding:4px 8px}
+  .hg-cash b{font-size:20px}
+  .hg-cash span{font-size:9px}
+  .hg-quit{display:none}
+  .hg-hint{display:none}
+  #hgRidePrompt.on{display:none}
+  #hgBattery{right:10px; top:118px; width:148px; padding:8px 9px 7px}
+  #hgBattery .bat-shell{height:24px}
+  #hgMini{left:10px; bottom:10px; width:146px; padding:6px}
+  #hgMiniCanvas{width:132px; height:132px}
+  #hgAbilities{right:10px; bottom:10px; gap:4px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100vw - 170px)}
+  .hg-ability{width:42px; height:42px; font-size:10.5px}
+  .hg-ability small{display:none}
+  .hg-ability.attack{width:54px; height:54px}
+  #hgToast{bottom:76px; font-size:10px; max-width:86vw}
+  #hgBanner{width:86vw; min-width:0; padding:14px 16px}
+  #hgBanner .t{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important}
+}
+
+/* 手机模式（由窗口宽窄 / 竖屏自动触发） */
+body.mobile-mode #hgJoy{display:block}
+body.mobile-mode .hg-hint{display:none}
+body.mobile-mode #hgRidePrompt.on{display:none}
+body.mobile-mode .hg-quit{display:none}

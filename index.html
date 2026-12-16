@@ -3015,6 +3015,204 @@ body.sim-mode .wash{display:none}
   #hgBanner{min-width:0;width:84vw;padding:14px 16px}
   #hgBanner .t{font-size:22px}
 }
+
+/* ============================================================
+   v2.3 界面重做：纸张色开场 + 无渐变 HUD
+   ============================================================ */
+:root{
+  --hg-paper:#f2ecde; --hg-ink:#0f241b; --hg-forest:#1c4a35; --hg-coral:#d54b3b;
+  --hg-panel:rgba(9,22,16,.92); --hg-line:rgba(242,236,222,.13);
+  --hg-txt:#f5eedf; --hg-muted:rgba(245,238,223,.6); --hg-gold:#e8c78a;
+  --hg-red:#e25a49; --hg-green:#7cd7a4; --hg-blue:#82c6ff;
+}
+
+/* ---------- 开场 ---------- */
+#hgStart{
+  background:var(--hg-paper); color:var(--hg-ink); padding:0; display:block; overflow:auto;
+}
+#hgStart.hide{display:none}
+.hg-start-shell{min-height:100%; width:min(1480px,100%); margin:0 auto; padding:30px clamp(22px,4vw,64px) 22px; display:flex; flex-direction:column}
+.hg-start-header{display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:clamp(24px,4vh,48px)}
+.hg-brand{font:800 13px/1 "Microsoft YaHei","PingFang SC",sans-serif; letter-spacing:.07em}
+.hg-brand span{display:inline-block; margin-left:12px; padding:4px 9px; background:var(--hg-ink); color:var(--hg-paper); font-size:11px; font-weight:600; letter-spacing:.04em}
+.hg-start-head-right{display:flex; align-items:center; gap:16px; font-size:12px; color:rgba(15,36,27,.58)}
+.hg-start-head-right a{color:var(--hg-coral); font-weight:800; text-decoration:none; border-bottom:1px solid currentColor; padding-bottom:2px}
+.hg-start-main{flex:1 1 auto; width:100%; display:flex; align-items:center; gap:clamp(26px,4.4vw,76px); min-height:0; padding-bottom:clamp(22px,3.6vh,42px)}
+.hg-start-lead{flex:0 1 43%; min-width:0; display:flex; flex-direction:column; align-items:flex-start; max-width:640px}
+.hg-start-title{margin:0; font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif; font-weight:900; font-size:clamp(66px,8.6vw,138px); line-height:.86; letter-spacing:-.045em; color:var(--hg-ink); text-align:left; text-shadow:none}
+.hg-start-title span{display:block; color:var(--hg-coral)}
+.hg-start-tagline{margin:clamp(20px,3vh,34px) 0 0; font-size:clamp(19px,1.9vw,27px); line-height:1.48; font-weight:650; letter-spacing:-.02em}
+.hg-start-picks{display:flex; flex-wrap:wrap; gap:12px 28px; margin-top:clamp(20px,3.2vh,36px)}
+.hg-pick-group{display:flex; align-items:center; gap:12px}
+.hg-pick-label{font-size:12px; font-weight:700; color:rgba(15,36,27,.56)}
+.hg-pick-opts{display:flex; gap:2px; padding:3px; background:rgba(15,36,27,.09)}
+.hg-pick-opt{border:0; background:transparent; color:rgba(15,36,27,.55); font-size:12px; font-weight:700; padding:7px 11px; cursor:pointer; border-radius:2px; transition:background .14s,color .14s}
+.hg-pick-opt:hover{color:var(--hg-ink)}
+.hg-pick-opt.on{background:var(--hg-ink); color:var(--hg-paper)}
+#hgStartBtn{margin-top:clamp(22px,3.4vh,38px); align-self:flex-start; border:0; border-radius:2px; background:var(--hg-ink); color:var(--hg-paper); padding:18px 44px 18px 38px; font:800 17px/1 "Microsoft YaHei","PingFang SC",sans-serif; letter-spacing:.12em; cursor:pointer; box-shadow:none; transition:background .15s,transform .14s}
+#hgStartBtn:hover{background:var(--hg-coral); transform:translateY(-2px)}
+#hgStartBtn:active{transform:translateY(0)}
+#hgStartBtn:disabled{background:rgba(15,36,27,.18); color:rgba(15,36,27,.5); cursor:wait; transform:none}
+.hg-start-subnote{margin:16px 0 0; font-size:12px; line-height:1.7; color:rgba(15,36,27,.58); letter-spacing:.02em}
+.hg-start-stage{flex:1 1 57%; min-width:0; position:relative; overflow:hidden; background:var(--hg-forest); color:var(--hg-paper); border-radius:4px; padding:22px 26px 24px; display:flex; flex-direction:column; min-height:min(64vh,620px)}
+.hg-start-stage:before{content:""; position:absolute; left:50%; top:45%; width:min(61%,460px); aspect-ratio:1; border-radius:50%; background:#24563f; transform:translate(-50%,-50%)}
+.hg-stage-top{position:relative; z-index:1; display:flex; justify-content:space-between; gap:20px; font-size:11px; font-weight:650; color:rgba(242,236,222,.6); letter-spacing:.04em}
+#hgStageIndex{font-variant-numeric:tabular-nums}
+#hgHeroCat{position:relative; z-index:1; display:block; width:100%; height:clamp(240px,37vh,380px); flex:1; min-height:0}
+.hg-stage-info{position:relative; z-index:1; display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding-top:12px}
+.hg-stage-name b{display:block; font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif; font-size:clamp(25px,2.7vw,38px); font-weight:900; line-height:1.1; letter-spacing:-.03em}
+.hg-stage-name span{display:block; margin-top:6px; font-size:12px; color:rgba(242,236,222,.64)}
+.hg-stats{display:grid; grid-template-columns:1fr 1fr; gap:10px 22px; flex:1; max-width:360px; width:auto; padding:0; margin:0; background:transparent; border:0; border-radius:0}
+.hg-stat{display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:0; background:transparent; color:inherit; font-size:inherit; letter-spacing:0}
+.hg-stat .sl{font-size:10.5px; font-weight:650; color:rgba(242,236,222,.5)}
+.hg-stat .sv{font-size:20px; font-weight:800; line-height:1.1; color:var(--hg-paper); font-variant-numeric:tabular-nums}
+.hg-stat .sv small{font-size:10px; font-weight:600; margin-left:3px; color:rgba(242,236,222,.52)}
+.hg-stat .se{font-size:10px; color:rgba(242,236,222,.44)}
+.hg-start-roster-wrap{display:flex; align-items:center; gap:24px; padding-top:14px; border-top:1px solid rgba(15,36,27,.14)}
+.hg-start-roster-head{display:flex; flex-direction:column; gap:3px; min-width:110px; font-size:12px; font-weight:750}
+.hg-start-roster-head span:last-child{font-size:10px; font-weight:500; color:rgba(15,36,27,.45)}
+.hg-roster{display:flex; flex-wrap:wrap; justify-content:flex-start; gap:2px; flex:1; width:auto; margin:0}
+.hg-cat-tab{border:0; background:transparent; color:rgba(15,36,27,.5); display:flex; align-items:baseline; gap:8px; padding:10px 15px; border-radius:2px; font-size:13px; font-weight:750; cursor:pointer; transition:background .14s,color .14s}
+.hg-cat-tab small{font-size:10px; font-weight:500; opacity:.62; letter-spacing:.02em}
+.hg-cat-tab:hover{background:rgba(15,36,27,.07); color:var(--hg-ink)}
+.hg-cat-tab.on{background:var(--hg-ink); color:var(--hg-paper)}
+.hg-start-footer{display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; padding-top:16px; font-size:10px; color:rgba(15,36,27,.4); letter-spacing:.03em}
+
+/* ---------- HUD：去掉渐变与玻璃，收紧层级 ---------- */
+.hg-panel{background:var(--hg-panel); border:1px solid var(--hg-line); box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.hg-avatar{width:38px; height:38px; border-radius:2px; background:var(--hg-paper); border:0; color:var(--hg-ink); font:900 22px/1 "Noto Serif SC","Songti SC","STSong","SimSun",serif}
+.hg-name-line b{font-size:14px; letter-spacing:.02em}
+.hg-name-line span{font-size:10px; letter-spacing:.03em}
+.hg-metrics{gap:14px; font-size:10px; letter-spacing:.04em}
+.hg-metrics b{font-size:13px}
+.hg-mission{border-left:3px solid var(--hg-gold)}
+.hg-wanted, .hg-cash{background:var(--hg-panel); border:1px solid var(--hg-line); border-radius:2px; padding:5px 11px}
+.hg-wanted{opacity:0; transform:translateX(8px)}
+.hg-wanted.on{opacity:1; transform:none}
+.hg-wanted .wl{letter-spacing:.14em; font-weight:700}
+.hg-cash{gap:10px}
+.hg-cash b{font-size:25px; color:var(--hg-paper); text-shadow:none; letter-spacing:-.02em}
+.hg-cash span{letter-spacing:.04em}
+.hg-quit{border-radius:2px; background:rgba(9,22,16,.55)}
+.hg-hint{top:auto; bottom:16px; left:50%; padding:6px 13px; border-radius:2px; font-size:10px; white-space:nowrap; max-width:92vw; overflow:hidden; text-overflow:ellipsis; color:rgba(245,238,223,.58); background:rgba(9,22,16,.72)}
+.hg-hint b{color:var(--hg-gold)}
+#hgRidePrompt{border-radius:2px; border-color:rgba(124,215,164,.5); background:rgba(9,24,17,.94); box-shadow:none}
+#hgRidePrompt b{color:var(--hg-gold)}
+#hgBattery{border-radius:2px; background:rgba(9,24,17,.94); border-color:rgba(242,236,222,.16); box-shadow:none}
+.bat-shell i{background:#7fb8e8; box-shadow:none}
+#hgBattery.yellow .bat-shell i{background:#e7b551}
+#hgBattery.low .bat-shell i{background:var(--hg-red)}
+.hg-ability{width:50px; height:50px; border-radius:2px; background:var(--hg-panel); border:1px solid var(--hg-line); gap:2px; font-size:12px; font-weight:800; letter-spacing:.02em}
+.hg-ability span{line-height:1.1}
+.hg-ability small{font:500 8.5px/1 "Microsoft YaHei",sans-serif; opacity:.48; letter-spacing:.02em}
+.hg-ability .ic{display:none}
+.hg-ability:hover{background:#143524; border-color:rgba(242,236,222,.32)}
+.hg-ability.on{background:var(--hg-ink); border-color:var(--hg-gold); color:var(--hg-paper)}
+.hg-ability.attack{width:60px; height:60px; background:var(--hg-coral); border-color:transparent}
+.hg-ability.attack:hover{background:#e05a48}
+#hgToast{border-radius:2px; background:rgba(9,22,16,.92); border-left:3px solid var(--hg-gold); box-shadow:none}
+#hgBanner{background:var(--hg-panel); border:1px solid var(--hg-line); border-bottom:2px solid var(--hg-gold); box-shadow:0 18px 48px rgba(0,0,0,.4)}
+#hgMini{border-radius:2px}
+#hgMiniCanvas{border-radius:2px}
+#hgJoy{border-color:rgba(242,236,222,.2); background:rgba(9,22,16,.36)}
+#hgJoy:before{border-color:rgba(242,236,222,.14)}
+#hgJoyKnob{background:rgba(242,236,222,.28); border-color:rgba(242,236,222,.5); box-shadow:none}
+.hg-label{box-shadow:none; border-radius:2px; background:rgba(9,22,16,.9); border-color:rgba(242,236,222,.16); font-size:11px}
+.hg-label .dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--hg-muted); flex:none}
+.hg-label.good .dot{background:var(--hg-green)}
+.hg-label.bad .dot{background:var(--hg-red)}
+.hg-label.veh-b .dot{background:#6ec8ff}
+.hg-label.veh-y .dot{background:#f0c15a}
+.hg-label.person{border-color:rgba(242,236,222,.22); background:rgba(9,22,16,.9); color:var(--hg-paper)}
+.hg-label.person .dot{background:var(--hg-gold)}
+.hg-label.person small{color:var(--hg-gold)}
+.hg-label .ic{display:none}
+
+/* ---------- 手机 / 窄屏 ---------- */
+@media(max-width:1080px){
+  .hg-start-main{gap:30px}
+  .hg-start-lead{flex-basis:46%}
+  .hg-start-title{font-size:clamp(56px,8.6vw,100px)}
+  .hg-start-stage{min-height:0}
+  .hg-stage-info{flex-direction:column; align-items:flex-start; gap:14px}
+  .hg-stats{max-width:none; width:100%}
+}
+@media(max-width:900px), (orientation:portrait){
+  body{font-size:13px}
+  .hg-start-shell{padding:18px 16px 14px}
+  .hg-start-header{padding-bottom:20px}
+  .hg-start-head-right span{display:none}
+  .hg-start-head-right{font-size:10px; gap:10px}
+  .hg-brand{font-size:11px}
+  .hg-brand span{font-size:9.5px; margin-left:8px; padding:3px 6px}
+  .hg-start-main{flex-direction:column; align-items:stretch; gap:22px; padding-bottom:16px}
+  .hg-start-lead{flex:none; width:100%; max-width:none}
+  .hg-start-stage{flex:none; width:100%}
+  .hg-start-title{font-size:clamp(62px,18vw,96px)}
+  .hg-start-tagline{font-size:19px; margin-top:16px}
+  .hg-start-picks{margin-top:18px; gap:10px 14px}
+  .hg-pick-group{gap:8px}
+  .hg-pick-label{font-size:11px}
+  .hg-pick-opt{font-size:11px; padding:7px 9px}
+  #hgStartBtn{margin-top:20px; padding:15px 32px; font-size:15px}
+  .hg-start-subnote{font-size:10.5px; margin-top:12px}
+  .hg-start-stage{padding:14px}
+  .hg-start-stage:before{width:66%}
+  #hgHeroCat{height:215px; flex:none}
+  .hg-stage-top{font-size:10px}
+  .hg-stage-info{gap:10px; padding-top:8px}
+  .hg-stage-name b{font-size:26px}
+  .hg-stats{gap:8px 16px}
+  .hg-stat .sv{font-size:17px}
+  .hg-start-roster-wrap{flex-direction:column; align-items:stretch; gap:8px; padding-top:12px}
+  .hg-start-roster-head{flex-direction:row; align-items:baseline; justify-content:space-between; min-width:0}
+  .hg-roster{flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch}
+  .hg-cat-tab{white-space:nowrap; padding:9px 12px}
+  .hg-cat-tab small{display:none}
+  .hg-start-footer{flex-direction:column; gap:3px; padding-top:12px; font-size:9px}
+  .hg-left{left:10px; top:10px; width:min(270px,57vw); gap:6px}
+  .hg-status{padding:7px 9px 7px 7px; gap:8px}
+  .hg-avatar{width:30px; height:30px; font-size:17px}
+  .hg-name-line b{font-size:12px}
+  .hg-name-line span{font-size:9px}
+  .hg-metrics{gap:9px; font-size:9px; margin-top:4px}
+  .hg-metrics b{font-size:11px}
+  .hg-mission{padding:7px 9px 8px 10px}
+  .hg-kicker{font-size:8px; letter-spacing:.16em}
+  .hg-mtitle b{font-size:12px}
+  .hg-mtitle span{font-size:10px}
+  .hg-mdesc{display:none}
+  .hg-mbar{height:3px; margin-top:5px}
+  .hg-right{right:10px; top:10px; gap:5px}
+  .hg-wanted{padding:4px 8px}
+  .hg-star{font-size:17px}
+  .hg-cash{padding:4px 8px}
+  .hg-cash b{font-size:20px}
+  .hg-cash span{font-size:9px}
+  .hg-quit{display:none}
+  .hg-hint{display:none}
+  #hgRidePrompt.on{display:none}
+  #hgBattery{right:10px; top:118px; width:148px; padding:8px 9px 7px}
+  #hgBattery .bat-shell{height:24px}
+  #hgMini{left:10px; bottom:10px; width:146px; padding:6px}
+  #hgMiniCanvas{width:132px; height:132px}
+  #hgAbilities{right:10px; bottom:10px; gap:4px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100vw - 170px)}
+  .hg-ability{width:42px; height:42px; font-size:10.5px}
+  .hg-ability small{display:none}
+  .hg-ability.attack{width:54px; height:54px}
+  #hgToast{bottom:76px; font-size:10px; max-width:86vw}
+  #hgBanner{width:86vw; min-width:0; padding:14px 16px}
+  #hgBanner .t{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important}
+}
+
+/* 手机模式（由窗口宽窄 / 竖屏自动触发） */
+body.mobile-mode #hgJoy{display:block}
+body.mobile-mode .hg-hint{display:none}
+body.mobile-mode #hgRidePrompt.on{display:none}
+body.mobile-mode .hg-quit{display:none}
 </style>
 <canvas id="catLayer"></canvas>
 <div id="catShadow"></div>
@@ -3027,7 +3225,7 @@ body.sim-mode .wash{display:none}
 <div id="hgHud">
   <div class="hg-left">
     <div class="hg-panel hg-status">
-      <div class="hg-avatar">🐈</div>
+      <div class="hg-avatar">猫</div>
       <div class="hg-status-main">
         <div class="hg-name-line"><b id="hgCatName">白胖橘座</b><span id="hgPlace">华农牌坊</span></div>
         <div class="hg-metrics">
@@ -3078,37 +3276,48 @@ body.sim-mode .wash{display:none}
 <div id="hgJoy"><i id="hgJoyKnob"></i></div>
 
 <div id="hgAbilities">
-  <button class="hg-ability" data-act="jump"><span class="ic">↥</span><span>跳</span></button>
-  <button class="hg-ability" data-act="sprint"><span class="ic">»</span><span>冲</span></button>
-  <button class="hg-ability" data-act="cat"><span class="ic">🐾</span><span>换猫</span></button>
-  <button class="hg-ability" data-act="stand"><span class="ic">◉</span><span>立</span></button>
-  <button class="hg-ability" data-act="view"><span class="ic">◉</span><span>视角</span></button>
-  <button class="hg-ability" data-act="sound"><span class="ic">♪</span><span>喵</span></button>
-  <button class="hg-ability attack" data-act="attackBtn"><span class="ic">✦</span><span>拆</span></button>
+  <button class="hg-ability" data-act="jump"><span>跳</span><small>空格</small></button>
+  <button class="hg-ability" data-act="sprint"><span>冲</span><small>Shift</small></button>
+  <button class="hg-ability" data-act="cat"><span>换猫</span><small>1–5</small></button>
+  <button class="hg-ability" data-act="stand"><span>立</span><small>F</small></button>
+  <button class="hg-ability" data-act="view"><span>视角</span><small>Q</small></button>
+  <button class="hg-ability" data-act="sound"><span>喵</span><small>听</small></button>
+  <button class="hg-ability attack" data-act="attackBtn"><span>拆</span><small>J</small></button>
 </div>
 
 <div id="hgToast"></div>
 <div id="hgBanner"><div class="k">差事</div><div class="t" id="hgBannerTitle"></div><div class="d" id="hgBannerDesc"></div></div>
 
 <div id="hgStart">
-  <div class="hg-start-inner">
-    <div class="hg-start-kicker">SCAU · OPEN WORLD</div>
-    <h1 class="hg-start-title">华农猫<em>模拟器</em></h1>
-    <div class="hg-start-sub">开放世界 · 通缉 · 拆家 · 校园猫生</div>
-    <div class="hg-roster" id="hgRoster"></div>
-    <div class="hg-stats" id="hgStats"></div>
-    <div class="hg-selectors" id="hgSelectors"></div>
-    <button id="hgStartBtn" disabled>正在加载三维校园…</button>
-    <div class="hg-start-note">
-      真实华农五山校区 3D 地图 · 可破坏的 3D 单车、花盆、长椅、路灯、垃圾箱 · 可骑的共享电动车。<br>
-      清理<span class="g">垃圾</span>得小鱼干和猫德；拆<span class="r">公物</span>会掉猫德、升通缉，<br>
-      校卫队无人机会追来，跑远或甩掉通缉，再接下一单差事。<br>
-      <span class="gold">全新重写：移动、相机、碰撞、渲染同步与全部界面。</span><br>
-      2 种 3D 猫模型（毛绒猫 / 方块猫）× 5 只猫角色；方块猫四肢/头/尾独立关节，支持后腿站立。<br>
-      键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 回正 · Shift 自动前冲（A/D 转向）。<br>
-      原版停车点停着<span class="gold">小蓝</span>和<span class="gold">黄小黄</span>（沿用校园原版电动车模型）：按 R 上车，W/S/A/D 驾驶，Shift 加电，R/F 下车，Q/E 可切猫眼。<br>
-      路上会随机出现少量原版校园<span class="gold">行人</span>，按真实步态走动；靠近按 T 贴贴。物品、电动车和行人都会被建筑正常遮挡。<br>
-      <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图/原版车与人：SCAU Four Seasons（GPLv3）</span>
+  <div class="hg-start-shell">
+    <div class="hg-start-header">
+      <div class="hg-brand">华南农业大学<span>五山校区</span></div>
+      <div class="hg-start-head-right">猫生开放世界 · 五山校区</div>
+    </div>
+    <div class="hg-start-main">
+      <section class="hg-start-lead">
+        <h1 class="hg-start-title">华农猫<span>模拟器</span></h1>
+        <p class="hg-start-tagline">在五山校区，当一只<br>不太讲武德的猫。</p>
+        <div class="hg-start-picks" id="hgSelectors"></div>
+        <button id="hgStartBtn" disabled>正在展开三维校园…</button>
+        <p class="hg-start-subnote">清理垃圾、拆掉公物、骑走小蓝。校卫队会来。</p>
+      </section>
+      <section class="hg-start-stage">
+        <div class="hg-stage-top"><span>当前猫</span><span id="hgStageIndex">01 / 05</span></div>
+        <canvas id="hgHeroCat"></canvas>
+        <div class="hg-stage-info">
+          <div class="hg-stage-name"><b id="hgStageName">白胖橘座</b><span id="hgStageDesc">慢吞吞，但一爪顶俩</span></div>
+          <div class="hg-stats" id="hgStats"></div>
+        </div>
+      </section>
+    </div>
+    <div class="hg-start-roster-wrap">
+      <div class="hg-start-roster-head"><span>选一只猫</span><span>1–5 快速切换</span></div>
+      <div class="hg-roster" id="hgRoster"></div>
+    </div>
+    <div class="hg-start-footer">
+      <span>真实华农五山校区 · 原版电动车与行人模型</span>
+      <span>猫模型 Vuena / kernelCAD · 地图 SCAU Four Seasons · GPLv3</span>
     </div>
   </div>
 </div>
@@ -8595,6 +8804,14 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
   var PAINT = { blue: 0x037bdf, yellow: 0xffbb27 };
   var SHIRTS = [0x4f82d9, 0xe0a92f, 0xdb7595, 0x5fb178, 0x8a6bd9];
 
+  function skinAmount(r, g, b) {
+    /* r/g/b = 0..255 原始顶点色。只命中浅肤色/肤色阴影，不动白衬衫、米色短裤、棕发。 */
+    if (r < 145) return 0;
+    var a = Math.max(0, Math.min(1, (r - g - 24) / 16));
+    var c = Math.max(0, Math.min(1, (g - b - 6) / 10));
+    return a * c;
+  }
+
   function shadeColor(hex, mul) {
     var r = Math.min(255, Math.round(((hex >> 16) & 255) * mul));
     var g = Math.min(255, Math.round(((hex >> 8) & 255) * mul));
@@ -8607,6 +8824,7 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
     var dv = new DataView(packed.buffer, packed.byteOffset + byteOffset, n * 14);
     var P = new Float32Array(n * 3);
     var C = new Float32Array(n * 3);
+    var S = opts.skinMask ? new Float32Array(n) : null;
     var i, a, p, r, g, b, x, y, z;
     for (i = 0; i < n; i++) {
       p = i * 14;
@@ -8617,6 +8835,7 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
       if (opts.flip) { x = -x; y = -y; }
       P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
       r = dv.getUint8(p + 6); g = dv.getUint8(p + 7); b = dv.getUint8(p + 8);
+      if (S) S[i] = skinAmount(r, g, b);
       if (opts.paint !== undefined) {
         var pr = (opts.paint >> 16) & 255, pg = (opts.paint >> 8) & 255, pb = opts.paint & 255;
         if (Math.abs(r - 3) < 2 && Math.abs(g - 123) < 2 && Math.abs(b - 223) < 2) { r = pr; g = pg; b = pb; }
@@ -8648,6 +8867,7 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
     var geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(P, 3));
     geo.setAttribute('color', new T.BufferAttribute(C, 3));
+    if (S) geo.setAttribute('aSkin', new T.BufferAttribute(S, 1));
     if (!opts.skipNormals) geo.computeVertexNormals();
     geo.computeBoundingSphere();
     return geo;
@@ -8681,10 +8901,11 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
       if (z < minz) minz = z; if (z > maxz) maxz = z;
     }
     var cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
-    var N = new Float32Array(n * 3), K = new Float32Array(n * 3);
+    var N = new Float32Array(n * 3), K = new Float32Array(n * 3), S = new Float32Array(n);
     for (i = 0; i < n; i++) {
       N[i * 3] = P[i * 3] - cx; N[i * 3 + 1] = P[i * 3 + 1] - cy; N[i * 3 + 2] = P[i * 3 + 2] - minz;
       var r = C[i * 3] * 255, g = C[i * 3 + 1] * 255, b = C[i * 3 + 2] * 255;
+      S[i] = skinAmount(r, g, b);
       if (opts.shirt !== undefined) {
         var lo = Math.min(r, g, b), hi = Math.max(r, g, b);
         if (lo > 188 && hi - lo < 32) { r = (opts.shirt >> 16) & 255; g = (opts.shirt >> 8) & 255; b = opts.shirt & 255; }
@@ -8694,6 +8915,7 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
     var geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(N, 3));
     geo.setAttribute('color', new T.BufferAttribute(K, 3));
+    geo.setAttribute('aSkin', new T.BufferAttribute(S, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     geo.userData.height = maxz - minz;
@@ -8772,7 +8994,7 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
     if (rc) {
       var geos = [];
       for (var vi = 0; vi < variants.length; vi++) {
-        geos.push(parseGeo(rc.group, rc.bytes, 0, { normalize: true, shirt: variants[vi] === null ? undefined : variants[vi] }));
+        geos.push(parseGeo(rc.group, rc.bytes, 0, { normalize: true, skinMask: true, shirt: variants[vi] === null ? undefined : variants[vi] }));
       }
       addModel(geos, 1.69);
     }
@@ -8837,13 +9059,17 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
     return new T.Mesh(m.geos[idx], api.material);
   };
   var walkerUid = 0;
-  api.makeWalkerMaterial = function (height) {
+  api.makeWalkerMaterial = function (height, skinTint) {
+    var tint = skinTint || [1, 1, 1];
     var mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uPhase = { value: 0 };
       shader.uniforms.uWalk = { value: 0 };
       shader.uniforms.uH = { value: height };
-      shader.vertexShader = 'uniform float uPhase;\nuniform float uWalk;\nuniform float uH;\n' + shader.vertexShader.replace(
+      shader.uniforms.uSkinTint = { value: new T.Vector3(tint[0], tint[1], tint[2]) };
+      shader.vertexShader = 'uniform float uPhase;\nuniform float uWalk;\nuniform float uH;\nuniform vec3 uSkinTint;\nattribute float aSkin;\n' + shader.vertexShader
+        .replace('#include <color_vertex>', '#include <color_vertex>\n         vColor.rgb *= mix(vec3(1.0), uSkinTint, aSkin);')
+        .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vec3 hgP = transformed;
@@ -8895,23 +9121,41 @@ function safeNum(n, d) { return (typeof n === 'number' && isFinite(n)) ? n : d; 
 
 /* 手机/高分屏不再按 2x/3x 渲染——先保顺滑，再由引擎自己自适应画质。
    1.25 与校园引擎移动档的 1.26 密度对齐，猫和道具不会比地图更糊。 */
+/* 手机模式根据窗口宽窄/竖屏自动切换，不需要单独的入口页。 */
+var HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
+var HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+function applyMobileMode() {
+  HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
+  HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+  document.body.classList.toggle('mobile-mode', HG_MOBILE);
+  VEHICLE_RENDER_DIST = HG_MOBILE ? 30 : 42;
+  var titleEl = document.querySelector('.hg-start-title');
+  if (titleEl) titleEl.style.fontSize = (HG_MOBILE
+    ? Math.max(56, Math.min(96, window.innerWidth * 0.18))
+    : Math.max(66, Math.min(138, window.innerWidth * 0.086))) + 'px';
+}
 try {
-  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return 1.25; } });
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return HG_DPR; } });
 } catch (e) {
-  try { window.devicePixelRatio = 1.25; } catch (e2) {}
+  try { window.devicePixelRatio = HG_DPR; } catch (e2) {}
 }
 
 /* ============================================================
    1. 基础数据
    ============================================================ */
 var COATS = (window.Cat3D && Cat3D.COATS) ? Cat3D.COATS : [];
+function upLv(k) { return (G && G.upgrades && G.upgrades[k]) || 0; }
+function effSpeed(c) { return (c.speed || 1) * (1 + 0.08 * upLv('speed')); }
+function effJump(c) { return (c.jump || 1) * (1 + 0.10 * upLv('jump')); }
+function effPower(c) { return (c.power || 1) + 0.35 * upLv('power'); }
+function effLuck(c) { return (c.luck || 1) + 0.35 * upLv('luck'); }
 var SEASONS = ['春', '夏', '秋', '冬'];
 var MODEL_LABELS = [['plush', '毛绒猫'], ['lowpoly', '方块猫']];
 var BODY_R = 0.12;
 var RIDE_BODY_R = 0.30;
 var RIDE_KIND = '共享电动车';
 var RIDE_SEAT = 0.80;
-var RIDE_SCOOTER_FWD = 0.0;
+var RIDE_SCOOTER_FWD = 0.48;
 var VEHICLE_R = 0.42;
 var RIDE_TOP_SPEED = 9.6, RIDE_BOOST_SPEED = 14.0;
 var VEHICLE_RENDER_DIST = 42;
@@ -8938,6 +9182,7 @@ var G = {
   touchSprint: false, started: false, lastFrame: performance.now(),
   lastCam: null, labelLast: 0, hudLast: 0, miniLast: 0, lastEngineRequest: 0,
   frameCount: 0, fps: 0, engineDraws: 0, engineMs: 0, overlayMs: 0,
+  upgrades: { speed: 0, jump: 0, power: 0, luck: 0 },
   _fpsT: 0, _fpsN: 0, _engT: 0, _engN: 0, placeLast: 0
 };
 try {
@@ -9093,6 +9338,25 @@ var VEHICLES = [];
 var PEOPLE = [];
 var PEOPLE_TARGET = 8;
 var PEOPLE_LAST_SPAWN = 0;
+/* 肤色倍率：保留原模型明暗，只改变肤色。最后一个是最深的小麦棕。 */
+var SKIN_TINTS = [[1, 1, 1], [0.94, 0.86, 0.78], [0.80, 0.68, 0.58], [0.63, 0.48, 0.38], [0.46, 0.35, 0.28]];
+var PED_NAMES_CN = ['林小满', '周雨桐', '陈嘉豪', '梁可欣', '黄思远', '吴梓涵', '刘子墨', '张若溪', '郑一诺', '何安然', '许星河', '谢知夏', '邓景行', '罗予安', '苏念', '宋知微'];
+var PED_NAMES_EN = ['Alex', 'Mia', 'Jordan', 'Chloe', 'Ethan', 'Maya', 'Leo', 'Nora', 'Sam', 'Ivy', 'Noah', 'Zoe', 'Aiden', 'Grace', 'Ryan', 'Lily', 'Caleb', 'Naomi', 'Oliver', 'Ruby'];
+var PED_NAME_BAG_CN = [], PED_NAME_BAG_EN = [], PED_SERIAL = 0;
+function shuffleBag(a) {
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function pickPersonName(serial) {
+  var useEn = serial % 2 === 1;
+  var bag = useEn ? PED_NAME_BAG_EN : PED_NAME_BAG_CN, pool = useEn ? PED_NAMES_EN : PED_NAMES_CN;
+  if (!bag.length) { for (var i = 0; i < pool.length; i++) bag.push(pool[i]); shuffleBag(bag); }
+  return bag.pop();
+}
+function pickPersonSkin(serial) {
+  if (serial === 0 || serial % 4 === 2) return 4; // 每组至少一位深肤色，之后也持续出现
+  return Math.floor(Math.random() * SKIN_TINTS.length);
+}
 var PERSON_SHADOW_GEO = null, PERSON_SHADOW_MAT = null;
 var itemPool = 8;
 function bodyR() { return G.riding ? RIDE_BODY_R : BODY_R; }
@@ -9432,7 +9696,9 @@ function updateMovement(dt) {
     }
     G.rideThrottle = throttle;
     boosting = shifting && throttle > 0.05 && G.battery > 0.5;
-    var maxRide = boosting ? RIDE_BOOST_SPEED : (G.battery > 0.5 ? RIDE_TOP_SPEED : 4.2);
+    /* 没电时不直接钉死 15km/h：像没电助力一样在 22–25km/h 之间轻微浮动。 */
+    var emptyCap = 6.5 + 0.34 * Math.sin(performance.now() / 760) + 0.10 * Math.sin(performance.now() / 1770 + 1.7);
+    var maxRide = boosting ? RIDE_BOOST_SPEED : (G.battery > 0.5 ? RIDE_TOP_SPEED : emptyCap);
     var target = 0;
     if (throttle > 0.05) target = maxRide * throttle;
     else if (throttle < -0.05) {
@@ -9444,8 +9710,8 @@ function updateMovement(dt) {
     targetVx = dirX * target; targetVy = dirY * target;
     G.sprinting = boosting;
     /* 电量是电池：骑行只耗电，停车才会慢慢回充。 */
-    if (boosting) G.battery = Math.max(0, G.battery - 20 * dt);
-    else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 1.8 * dt);
+    if (boosting) G.battery = Math.max(0, G.battery - 9 * dt);
+    else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 0.85 * dt);
     veh.battery = G.battery;
     G.stamina = Math.min(100, G.stamina + dt * 10);
   } else {
@@ -9457,7 +9723,7 @@ function updateMovement(dt) {
       G.yaw = ((G.yaw % 360) + 360) % 360;
       var bcy = G.camYaw * RAD;
       dirX = Math.sin(bcy); dirY = Math.cos(bcy);
-      var bsp = 7.2 * (c.speed || 1);
+      var bsp = 7.2 * effSpeed(c);
       targetVx = dirX * bsp; targetVy = dirY * bsp;
       accel = G.grounded ? 22 : 8;
     } else {
@@ -9473,7 +9739,7 @@ function updateMovement(dt) {
         G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
         G.yaw = ((G.yaw % 360) + 360) % 360;
       }
-      var maxSp = 2.6 * (c.speed || 1);
+      var maxSp = 2.6 * effSpeed(c);
       targetVx = moving ? dirX * maxSp * mag : 0;
       targetVy = moving ? dirY * maxSp * mag : 0;
       accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
@@ -9551,7 +9817,7 @@ function updateMovement(dt) {
 function doJump() {
   if (!G.running) return;
   var c = COATS[G.cat] || { jump: 1 };
-  var h = (G.riding ? 0.55 : 1.02) * (c.jump || 1);
+  var h = (G.riding ? 0.55 : 1.02) * effJump(c);
   G.vz = Math.sqrt(2 * GRAV * h);
   G.grounded = false;
   G.coyote = 0;
@@ -9636,7 +9902,7 @@ function rebuildItemLabels() {
     var el = document.createElement('button');
     el.type = 'button';
     el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
-    el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+    el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
     el.onclick = function (e) { e.stopPropagation(); tryAttackAt(it); };
     box.appendChild(el);
     it.el = el;
@@ -9670,7 +9936,7 @@ function placeItem(it, good) {
   it.broken = false;
   if (it.el) {
     it.el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
-    it.el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+    it.el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
   }
 }
 function updateItems(now) {
@@ -9686,7 +9952,7 @@ function updateItems(now) {
       it.kind = oldKind;
       var meta = makeItemMeta(oldKind);
       it.label = meta.label; it.r = meta.r; it.h = meta.h; it.solid = meta.solid;
-      if (it.el) it.el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+      if (it.el) it.el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
       changed = true;
     }
   }
@@ -9777,7 +10043,7 @@ function rebuildVehicleLabels() {
     var el = document.createElement('button');
     el.type = 'button';
     el.className = 'hg-label veh ' + (v.color === 'yellow' ? 'veh-y' : 'veh-b');
-    el.innerHTML = '<span class="ic">⚡</span>' + v.name + '<small>骑</small>';
+    el.innerHTML = '<span class="dot"></span>' + v.name + '<small>骑</small>';
     el.onclick = function (e) { e.stopPropagation(); tryMountAt(v); };
     box.appendChild(el);
     v.el = el;
@@ -9811,11 +10077,11 @@ function nearestVehicle(maxDist) {
 }
 function refreshRideButtons() {
   var vb = document.querySelector('#hgAbilities [data-act="view"]');
-  if (vb) vb.innerHTML = '<span class="ic">◉</span><span>视角</span>';
+  if (vb) vb.innerHTML = '<span>视角</span><small>Q</small>';
   var sb = document.querySelector('#hgAbilities [data-act="stand"]');
-  if (sb) sb.innerHTML = G.riding ? '<span class="ic">↧</span><span>下车</span>' : '<span class="ic">◉</span><span>立</span>';
+  if (sb) sb.innerHTML = G.riding ? '<span>下车</span><small>R</small>' : '<span>立</span><small>F</small>';
   var ab = document.querySelector('#hgAbilities [data-act="attackBtn"]');
-  if (ab) ab.innerHTML = G.riding ? '<span class="ic">🔔</span><span>铃</span>' : '<span class="ic">✦</span><span>拆</span>';
+  if (ab) ab.innerHTML = G.riding ? '<span>铃</span><small>J</small>' : '<span>拆</span><small>J</small>';
 }
 function startRide(veh) {
   if (!G.running || G.riding || !veh || veh.hidden) return;
@@ -9940,13 +10206,15 @@ function spawnPerson(now) {
   var modelIdx = Math.floor(Math.random() * SCAUModels.people.length);
   var model = SCAUModels.people[modelIdx];
   var variant = Math.floor(Math.random() * model.geos.length);
+  var serial = PED_SERIAL++;
+  var skinIdx = pickPersonSkin(serial);
   var mesh = SCAUModels.makePersonMesh(modelIdx, variant);
   if (!mesh) return false;
-  mesh.material = SCAUModels.makeWalkerMaterial(model.height);
+  mesh.material = SCAUModels.makeWalkerMaterial(model.height, SKIN_TINTS[skinIdx]);
   mesh.userData.walk = 0;
   var p = {
     x: spot[0], y: spot[1], z: baseHeight(spot[0], spot[1]), yaw: Math.random() * 360,
-    modelIdx: modelIdx, count: 1, height: model.height,
+    modelIdx: modelIdx, count: 1, height: model.height, name: pickPersonName(serial), skinIdx: skinIdx,
     speed: 0.95 + Math.random() * 0.6, idle: 0.15 + Math.random() * 0.6,
     targetX: spot[0], targetY: spot[1], phase: Math.random() * 6, petT: 0, cooldown: 0,
     walkAmt: 0, mesh: mesh, shadow: null, labelEl: null, labelMode: ''
@@ -10064,29 +10332,30 @@ function updatePeopleLabels(Pm, V) {
     if (p.labelMode !== mode) {
       p.labelMode = mode;
       el.innerHTML = mode === 'pet'
-        ? '<span class="ic">♡</span>好乖！<small>喵</small>'
-        : '<span class="ic">👋</span>同学<small>T</small>';
+        ? '<span class="dot"></span>' + p.name + '<small>喵</small>'
+        : '<span class="dot"></span>' + p.name + '<small>T</small>';
     }
   }
 }
 function interactPerson(p) {
   if (!p || !G.running) return;
-  if (p.occluded) { toast('同学被建筑挡住了，绕过去再贴贴'); return; }
-  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.5) { toast('走近一点再和同学贴贴'); return; }
+  if (p.occluded) { toast(p.name + '被建筑挡住了，绕过去再贴贴'); return; }
+  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.5) { toast('走近一点再和' + p.name + '贴贴'); return; }
   var now = performance.now();
-  if (now < p.cooldown) { toast('这位同学刚摸过猫'); return; }
+  if (now < p.cooldown) { toast(p.name + '刚摸过猫'); return; }
   p.petT = 2.6;
   p.idle = 0;
   p.cooldown = now + 14000;
   p.labelMode = '';
   meow(0.5);
   G.merit += 2;
-  var gotFish = Math.random() < 0.35;
+  var petLuck = effLuck(COATS[G.cat] || {});
+  var gotFish = Math.random() < Math.min(0.72, 0.22 + 0.14 * petLuck);
   if (gotFish) G.fish += 1;
-  G.health = Math.min(100, G.health + 3);
+  G.health = Math.min(100, G.health + 4);
   var lines = ['好可爱的猫！', '可以摸摸吗？', '猫猫今天也在巡校呀', '给你一条小鱼干吧'];
   var line = lines[Math.floor(Math.random() * lines.length)];
-  toast('同学：' + line + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''));
+  toast(p.name + '：' + line + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''));
   renderHud(true);
 }
 function interactNearestPerson() {
@@ -10098,12 +10367,12 @@ function interactNearestPerson() {
     if (d < bd) { bd = d; best = PEOPLE[i]; }
   }
   if (best) interactPerson(best);
-  else toast('附近没有同学，去找找路边的人影');
+  else toast('附近没有人，去找找路边的人影');
 }
 
 function attackReach() {
   var c = COATS[G.cat] || { power: 1 };
-  return 1.55 + (c.power || 1) * 0.45;
+  return 1.55 + effPower(c) * 0.45;
 }
 function tryAttackAt(it) {
   if (!G.running || !it || it.broken) return;
@@ -10228,8 +10497,9 @@ function breakItem(it) {
   if (G.lastCam) screen = projectPoint(G.lastCam.Pm, G.lastCam.V, [it.x, it.y, it.z + 0.8]);
   if (it.good) {
     var mf = Math.max(1, Math.round(c.good || 1));
-    var ff = Math.round(3 * (0.7 + (c.luck || 1) * 0.3));
+    var ff = Math.round(3 * (0.7 + effLuck(c) * 0.3));
     G.fish += ff; G.merit += mf; G.heat = Math.max(0, G.heat - 0.15);
+    G.health = Math.min(100, G.health + 2);
     toast('清理「' + it.label + '」 · 猫德 +' + mf + ' · 小鱼干 +' + ff);
     missionEvent('good');
     if (screen) floatText('+' + ff + ' 小鱼干', '#69e39f', screen[0], screen[1] - 10);
@@ -10322,8 +10592,8 @@ function arrest() {
 }
 function updatePursuit(dt, now) {
   if (G.invuln > 0) G.invuln = Math.max(0, G.invuln - dt);
-  if (G.health > 0 && G.health < 100 && now - G.lastHurtAt > 5000) {
-    G.health = Math.min(100, G.health + dt * 4);
+  if (G.health > 0 && G.health < 100 && now - G.lastHurtAt > 3000) {
+    G.health = Math.min(100, G.health + dt * 10);
   }
   if (G.heat > 0) {
     var nearest = 1e9;
@@ -10646,18 +10916,23 @@ function statRow(label, val, hot) {
   var pct = Math.max(0, Math.min(100, (val / 5) * 100));
   return '<div class="hg-stat' + (hot ? ' hot' : '') + '"><span>' + label + '</span><span class="track"><i style="width:' + pct + '%"></i></span><b>' + val + '</b></div>';
 }
+function statCell(label, value, unit, note) {
+  return '<div class="hg-stat"><span class="sl">' + label + '</span><span class="sv">' + value +
+    '<small>' + unit + '</small></span><span class="se">' + note + '</span></div>';
+}
 function updateStats() {
   var box = $('hgStats'); if (!box) return;
   var c = COATS[G.cat] || {};
-  var s = c.stats || {};
+  if ($('hgStageName')) $('hgStageName').textContent = c.name || '';
+  if ($('hgStageDesc')) $('hgStageDesc').textContent = c.desc || '';
+  if ($('hgStageIndex')) $('hgStageIndex').textContent = ('0' + (G.cat + 1)).slice(-2) + ' / 0' + COATS.length;
+  if (landingRends.length) landingRends[0].coat = G.cat;
+  var sp = 2.6 * effSpeed(c), boostSp = 7.2 * effSpeed(c), jh = 1.02 * effJump(c), reach = 1.55 + effPower(c) * 0.45;
   box.innerHTML =
-    '<div class="hg-stats-head">当前：<b>' + (c.name || '') + '</b> · ' + (c.desc || '') + '</div>' +
-    '<div class="hg-stats-grid">' +
-    statRow('速度', s['速度'] || 3, false) +
-    statRow('弹跳', s['弹跳'] || 3, false) +
-    statRow('破坏', s['破坏'] || 3, true) +
-    statRow('好运', s['好运'] || 3, false) +
-    '</div>';
+    statCell('速度', sp.toFixed(2), 'm/s', '冲刺 ' + boostSp.toFixed(2) + ' m/s') +
+    statCell('弹跳', jh.toFixed(2), 'm', '初始跳高') +
+    statCell('破坏', reach.toFixed(2), 'm', '爪距') +
+    statCell('好运', '×' + (0.7 + effLuck(c) * 0.3).toFixed(2), '', '鱼获');
 }
 function buildRoster() {
   var wrap = $('hgRoster'); if (!wrap) return;
@@ -10665,52 +10940,54 @@ function buildRoster() {
   COATS.forEach(function (c, i) {
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'hg-card' + (i === G.cat ? ' on' : '');
-    btn.innerHTML = '<span class="badge">0' + (i + 1) + '</span>';
-    var cv = document.createElement('canvas');
-    cv.width = 264; cv.height = 280;
-    btn.appendChild(cv);
-    var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = c.name; btn.appendChild(nm);
-    var ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = c.desc; btn.appendChild(ds);
+    btn.className = 'hg-cat-tab' + (i === G.cat ? ' on' : '');
+    btn.innerHTML = '<b>' + (c.name || '') + '</b><small>' + (c.desc || '') + '</small>';
     btn.onclick = function () {
       G.cat = i;
-      var cards = wrap.querySelectorAll('.hg-card');
-      for (var k = 0; k < cards.length; k++) cards[k].classList.toggle('on', k === i);
+      var tabs = wrap.querySelectorAll('.hg-cat-tab');
+      for (var k = 0; k < tabs.length; k++) tabs[k].classList.toggle('on', k === i);
       updateStats();
     };
     wrap.appendChild(btn);
-    landingRends.push({ cv: cv, coat: i, renderer: new Cat3D.CatRenderer(cv, { lod: 1 }) });
   });
+  var heroCv = $('hgHeroCat');
+  if (heroCv && window.Cat3D && Cat3D.CatRenderer) {
+    landingRends.push({ cv: heroCv, coat: G.cat, renderer: new Cat3D.CatRenderer(heroCv, { lod: 1 }) });
+  }
   updateStats();
 }
 function buildSelectors() {
   var box = $('hgSelectors'); if (!box) return;
-  box.innerHTML = '<span class="lab">猫模型</span>';
+  box.innerHTML = '';
+  function group(label, kind) {
+    var wrap = document.createElement('div'); wrap.className = 'hg-pick-group';
+    var lb = document.createElement('span'); lb.className = 'hg-pick-label'; lb.textContent = label; wrap.appendChild(lb);
+    var opts = document.createElement('div'); opts.className = 'hg-pick-opts'; opts.dataset.kind = kind; wrap.appendChild(opts);
+    box.appendChild(wrap);
+    return opts;
+  }
+  var mo = group('猫模型', 'model');
   MODEL_LABELS.forEach(function (m) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'hg-sel' + (G.model === m[0] ? ' on' : ''); b.textContent = m[1];
+    b.type = 'button'; b.className = 'hg-pick-opt' + (G.model === m[0] ? ' on' : ''); b.textContent = m[1];
     b.onclick = function () {
       G.model = m[0];
-      var all = box.querySelectorAll('.hg-sel');
-      for (var i = 0; i < all.length; i++) {
-        if (all[i].dataset.kind === 'model') all[i].classList.toggle('on', all[i] === b);
-      }
+      var all = mo.querySelectorAll('.hg-pick-opt');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === b);
       toast('猫模型：' + m[1] + (m[0] === 'plush' ? ' · 写实绒毛' : ' · 低多边形方块'));
     };
-    b.dataset.kind = 'model';
-    box.appendChild(b);
+    mo.appendChild(b);
   });
-  var gap = document.createElement('span'); gap.className = 'lab'; gap.textContent = '季节'; box.appendChild(gap);
+  var so = group('季节', 'season');
   SEASONS.forEach(function (sn, i) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'hg-sel' + (G.season === i ? ' on' : ''); b.textContent = sn;
-    b.dataset.kind = 'season';
+    b.type = 'button'; b.className = 'hg-pick-opt' + (G.season === i ? ' on' : ''); b.textContent = sn;
     b.onclick = function () {
       G.season = i;
-      var all = box.querySelectorAll('.hg-sel');
-      for (var k = 0; k < all.length; k++) if (all[k].dataset.kind === 'season') all[k].classList.toggle('on', all[k] === b);
+      var all = so.querySelectorAll('.hg-pick-opt');
+      for (var k = 0; k < all.length; k++) all[k].classList.toggle('on', all[k] === b);
     };
-    box.appendChild(b);
+    so.appendChild(b);
   });
 }
 function animateLanding(now) {
@@ -10744,7 +11021,7 @@ function disposeLanding() {
 function setStartEnabled(on) {
   var b = $('hgStartBtn'); if (!b) return;
   b.disabled = !on;
-  b.textContent = on ? '化身为猫' : '正在加载三维校园…';
+  b.textContent = on ? '开始猫生' : '正在展开三维校园…';
 }
 function setMainRenderer() {
   /* 猫在游戏里按方块猫优先；plush 也保留 */
@@ -10824,7 +11101,7 @@ function startGame() {
   G.fish = 0; G.merit = 0; G.breaks = 0;
   G.invuln = 0; G.lastHurtAt = -1e9; G.lastBadAt = -1e9;
   G.riding = null; G.battery = 100; G.nearestRide = null; G.rideThrottle = 0;
-  PEOPLE_TARGET = 3 + Math.floor(Math.random() * 3);
+  PEOPLE_TARGET = (HG_MOBILE ? 2 : 3) + Math.floor(Math.random() * 3);
   PEOPLE_LAST_SPAWN = 0;
   G.view = 3; G.camYaw = 0; G.pitch = 14 * RAD;
   G.camDist = G.camDistTarget = 4.0; G.camArm = 4.0;
@@ -10848,7 +11125,7 @@ function startGame() {
   renderHud(true);
   updateCrosshair();
   showBanner('校园大扫除', '去拆 3 件垃圾；小蓝 / 黄小黄停在牌坊旁的校园停车点');
-  toast('化身「' + (COATS[G.cat] || {}).name + '」· 共享电动车在原版停车点 · 近车按 R · 路上有同学');
+  toast('化身「' + (COATS[G.cat] || {}).name + '」· 共享电动车在原版停车点 · 近车按 R · 路上有人');
   if (window.CatChaos) CatChaos.syncItems(ITEMS);
   syncEngineView();
 }
@@ -11043,6 +11320,9 @@ function frame(now) {
 function accountArrest() {}
 function boot() {
   G.baseZ = 0;
+  applyMobileMode();
+  window.addEventListener('resize', applyMobileMode);
+  window.addEventListener('orientationchange', applyMobileMode);
   document.title = '华农猫模拟器 · SCAU 开放世界';
   initMiniMap();
   buildRoster();
@@ -11147,7 +11427,7 @@ window.__hg = {
   people: function () {
     return PEOPLE.map(function (p) {
       var wsh = p.mesh && p.mesh.material && p.mesh.material.userData && p.mesh.material.userData.walker;
-      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
+      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, name: p.name, skinIdx: p.skinIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
     });
   },
   spawnPeople: function (n) { for (var i = 0; i < (n || 1); i++) spawnPerson(performance.now()); },
@@ -11159,6 +11439,7 @@ window.__hg = {
 boot();
 window.catRenderer = catRenderer;
 })();
+
 
 </script>
 

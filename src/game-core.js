@@ -14,23 +14,41 @@ function safeNum(n, d) { return (typeof n === 'number' && isFinite(n)) ? n : d; 
 
 /* 手机/高分屏不再按 2x/3x 渲染——先保顺滑，再由引擎自己自适应画质。
    1.25 与校园引擎移动档的 1.26 密度对齐，猫和道具不会比地图更糊。 */
+/* 手机模式根据窗口宽窄/竖屏自动切换，不需要单独的入口页。 */
+var HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
+var HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+function applyMobileMode() {
+  HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
+  HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+  document.body.classList.toggle('mobile-mode', HG_MOBILE);
+  VEHICLE_RENDER_DIST = HG_MOBILE ? 30 : 42;
+  var titleEl = document.querySelector('.hg-start-title');
+  if (titleEl) titleEl.style.fontSize = (HG_MOBILE
+    ? Math.max(56, Math.min(96, window.innerWidth * 0.18))
+    : Math.max(66, Math.min(138, window.innerWidth * 0.086))) + 'px';
+}
 try {
-  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return 1.25; } });
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return HG_DPR; } });
 } catch (e) {
-  try { window.devicePixelRatio = 1.25; } catch (e2) {}
+  try { window.devicePixelRatio = HG_DPR; } catch (e2) {}
 }
 
 /* ============================================================
    1. 基础数据
    ============================================================ */
 var COATS = (window.Cat3D && Cat3D.COATS) ? Cat3D.COATS : [];
+function upLv(k) { return (G && G.upgrades && G.upgrades[k]) || 0; }
+function effSpeed(c) { return (c.speed || 1) * (1 + 0.08 * upLv('speed')); }
+function effJump(c) { return (c.jump || 1) * (1 + 0.10 * upLv('jump')); }
+function effPower(c) { return (c.power || 1) + 0.35 * upLv('power'); }
+function effLuck(c) { return (c.luck || 1) + 0.35 * upLv('luck'); }
 var SEASONS = ['春', '夏', '秋', '冬'];
 var MODEL_LABELS = [['plush', '毛绒猫'], ['lowpoly', '方块猫']];
 var BODY_R = 0.12;
 var RIDE_BODY_R = 0.30;
 var RIDE_KIND = '共享电动车';
 var RIDE_SEAT = 0.80;
-var RIDE_SCOOTER_FWD = 0.0;
+var RIDE_SCOOTER_FWD = 0.48;
 var VEHICLE_R = 0.42;
 var RIDE_TOP_SPEED = 9.6, RIDE_BOOST_SPEED = 14.0;
 var VEHICLE_RENDER_DIST = 42;
@@ -57,6 +75,7 @@ var G = {
   touchSprint: false, started: false, lastFrame: performance.now(),
   lastCam: null, labelLast: 0, hudLast: 0, miniLast: 0, lastEngineRequest: 0,
   frameCount: 0, fps: 0, engineDraws: 0, engineMs: 0, overlayMs: 0,
+  upgrades: { speed: 0, jump: 0, power: 0, luck: 0 },
   _fpsT: 0, _fpsN: 0, _engT: 0, _engN: 0, placeLast: 0
 };
 try {
@@ -212,6 +231,25 @@ var VEHICLES = [];
 var PEOPLE = [];
 var PEOPLE_TARGET = 8;
 var PEOPLE_LAST_SPAWN = 0;
+/* 肤色倍率：保留原模型明暗，只改变肤色。最后一个是最深的小麦棕。 */
+var SKIN_TINTS = [[1, 1, 1], [0.94, 0.86, 0.78], [0.80, 0.68, 0.58], [0.63, 0.48, 0.38], [0.46, 0.35, 0.28]];
+var PED_NAMES_CN = ['林小满', '周雨桐', '陈嘉豪', '梁可欣', '黄思远', '吴梓涵', '刘子墨', '张若溪', '郑一诺', '何安然', '许星河', '谢知夏', '邓景行', '罗予安', '苏念', '宋知微'];
+var PED_NAMES_EN = ['Alex', 'Mia', 'Jordan', 'Chloe', 'Ethan', 'Maya', 'Leo', 'Nora', 'Sam', 'Ivy', 'Noah', 'Zoe', 'Aiden', 'Grace', 'Ryan', 'Lily', 'Caleb', 'Naomi', 'Oliver', 'Ruby'];
+var PED_NAME_BAG_CN = [], PED_NAME_BAG_EN = [], PED_SERIAL = 0;
+function shuffleBag(a) {
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function pickPersonName(serial) {
+  var useEn = serial % 2 === 1;
+  var bag = useEn ? PED_NAME_BAG_EN : PED_NAME_BAG_CN, pool = useEn ? PED_NAMES_EN : PED_NAMES_CN;
+  if (!bag.length) { for (var i = 0; i < pool.length; i++) bag.push(pool[i]); shuffleBag(bag); }
+  return bag.pop();
+}
+function pickPersonSkin(serial) {
+  if (serial === 0 || serial % 4 === 2) return 4; // 每组至少一位深肤色，之后也持续出现
+  return Math.floor(Math.random() * SKIN_TINTS.length);
+}
 var PERSON_SHADOW_GEO = null, PERSON_SHADOW_MAT = null;
 var itemPool = 8;
 function bodyR() { return G.riding ? RIDE_BODY_R : BODY_R; }
@@ -551,7 +589,9 @@ function updateMovement(dt) {
     }
     G.rideThrottle = throttle;
     boosting = shifting && throttle > 0.05 && G.battery > 0.5;
-    var maxRide = boosting ? RIDE_BOOST_SPEED : (G.battery > 0.5 ? RIDE_TOP_SPEED : 4.2);
+    /* 没电时不直接钉死 15km/h：像没电助力一样在 22–25km/h 之间轻微浮动。 */
+    var emptyCap = 6.5 + 0.34 * Math.sin(performance.now() / 760) + 0.10 * Math.sin(performance.now() / 1770 + 1.7);
+    var maxRide = boosting ? RIDE_BOOST_SPEED : (G.battery > 0.5 ? RIDE_TOP_SPEED : emptyCap);
     var target = 0;
     if (throttle > 0.05) target = maxRide * throttle;
     else if (throttle < -0.05) {
@@ -563,8 +603,8 @@ function updateMovement(dt) {
     targetVx = dirX * target; targetVy = dirY * target;
     G.sprinting = boosting;
     /* 电量是电池：骑行只耗电，停车才会慢慢回充。 */
-    if (boosting) G.battery = Math.max(0, G.battery - 20 * dt);
-    else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 1.8 * dt);
+    if (boosting) G.battery = Math.max(0, G.battery - 9 * dt);
+    else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 0.85 * dt);
     veh.battery = G.battery;
     G.stamina = Math.min(100, G.stamina + dt * 10);
   } else {
@@ -576,7 +616,7 @@ function updateMovement(dt) {
       G.yaw = ((G.yaw % 360) + 360) % 360;
       var bcy = G.camYaw * RAD;
       dirX = Math.sin(bcy); dirY = Math.cos(bcy);
-      var bsp = 7.2 * (c.speed || 1);
+      var bsp = 7.2 * effSpeed(c);
       targetVx = dirX * bsp; targetVy = dirY * bsp;
       accel = G.grounded ? 22 : 8;
     } else {
@@ -592,7 +632,7 @@ function updateMovement(dt) {
         G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
         G.yaw = ((G.yaw % 360) + 360) % 360;
       }
-      var maxSp = 2.6 * (c.speed || 1);
+      var maxSp = 2.6 * effSpeed(c);
       targetVx = moving ? dirX * maxSp * mag : 0;
       targetVy = moving ? dirY * maxSp * mag : 0;
       accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
@@ -670,7 +710,7 @@ function updateMovement(dt) {
 function doJump() {
   if (!G.running) return;
   var c = COATS[G.cat] || { jump: 1 };
-  var h = (G.riding ? 0.55 : 1.02) * (c.jump || 1);
+  var h = (G.riding ? 0.55 : 1.02) * effJump(c);
   G.vz = Math.sqrt(2 * GRAV * h);
   G.grounded = false;
   G.coyote = 0;
@@ -755,7 +795,7 @@ function rebuildItemLabels() {
     var el = document.createElement('button');
     el.type = 'button';
     el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
-    el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+    el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
     el.onclick = function (e) { e.stopPropagation(); tryAttackAt(it); };
     box.appendChild(el);
     it.el = el;
@@ -789,7 +829,7 @@ function placeItem(it, good) {
   it.broken = false;
   if (it.el) {
     it.el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
-    it.el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+    it.el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
   }
 }
 function updateItems(now) {
@@ -805,7 +845,7 @@ function updateItems(now) {
       it.kind = oldKind;
       var meta = makeItemMeta(oldKind);
       it.label = meta.label; it.r = meta.r; it.h = meta.h; it.solid = meta.solid;
-      if (it.el) it.el.innerHTML = '<span class="ic">' + (it.good ? '♻' : '⚠') + '</span>' + it.label + '<small>J</small>';
+      if (it.el) it.el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
       changed = true;
     }
   }
@@ -896,7 +936,7 @@ function rebuildVehicleLabels() {
     var el = document.createElement('button');
     el.type = 'button';
     el.className = 'hg-label veh ' + (v.color === 'yellow' ? 'veh-y' : 'veh-b');
-    el.innerHTML = '<span class="ic">⚡</span>' + v.name + '<small>骑</small>';
+    el.innerHTML = '<span class="dot"></span>' + v.name + '<small>骑</small>';
     el.onclick = function (e) { e.stopPropagation(); tryMountAt(v); };
     box.appendChild(el);
     v.el = el;
@@ -930,11 +970,11 @@ function nearestVehicle(maxDist) {
 }
 function refreshRideButtons() {
   var vb = document.querySelector('#hgAbilities [data-act="view"]');
-  if (vb) vb.innerHTML = '<span class="ic">◉</span><span>视角</span>';
+  if (vb) vb.innerHTML = '<span>视角</span><small>Q</small>';
   var sb = document.querySelector('#hgAbilities [data-act="stand"]');
-  if (sb) sb.innerHTML = G.riding ? '<span class="ic">↧</span><span>下车</span>' : '<span class="ic">◉</span><span>立</span>';
+  if (sb) sb.innerHTML = G.riding ? '<span>下车</span><small>R</small>' : '<span>立</span><small>F</small>';
   var ab = document.querySelector('#hgAbilities [data-act="attackBtn"]');
-  if (ab) ab.innerHTML = G.riding ? '<span class="ic">🔔</span><span>铃</span>' : '<span class="ic">✦</span><span>拆</span>';
+  if (ab) ab.innerHTML = G.riding ? '<span>铃</span><small>J</small>' : '<span>拆</span><small>J</small>';
 }
 function startRide(veh) {
   if (!G.running || G.riding || !veh || veh.hidden) return;
@@ -1059,13 +1099,15 @@ function spawnPerson(now) {
   var modelIdx = Math.floor(Math.random() * SCAUModels.people.length);
   var model = SCAUModels.people[modelIdx];
   var variant = Math.floor(Math.random() * model.geos.length);
+  var serial = PED_SERIAL++;
+  var skinIdx = pickPersonSkin(serial);
   var mesh = SCAUModels.makePersonMesh(modelIdx, variant);
   if (!mesh) return false;
-  mesh.material = SCAUModels.makeWalkerMaterial(model.height);
+  mesh.material = SCAUModels.makeWalkerMaterial(model.height, SKIN_TINTS[skinIdx]);
   mesh.userData.walk = 0;
   var p = {
     x: spot[0], y: spot[1], z: baseHeight(spot[0], spot[1]), yaw: Math.random() * 360,
-    modelIdx: modelIdx, count: 1, height: model.height,
+    modelIdx: modelIdx, count: 1, height: model.height, name: pickPersonName(serial), skinIdx: skinIdx,
     speed: 0.95 + Math.random() * 0.6, idle: 0.15 + Math.random() * 0.6,
     targetX: spot[0], targetY: spot[1], phase: Math.random() * 6, petT: 0, cooldown: 0,
     walkAmt: 0, mesh: mesh, shadow: null, labelEl: null, labelMode: ''
@@ -1183,29 +1225,30 @@ function updatePeopleLabels(Pm, V) {
     if (p.labelMode !== mode) {
       p.labelMode = mode;
       el.innerHTML = mode === 'pet'
-        ? '<span class="ic">♡</span>好乖！<small>喵</small>'
-        : '<span class="ic">👋</span>同学<small>T</small>';
+        ? '<span class="dot"></span>' + p.name + '<small>喵</small>'
+        : '<span class="dot"></span>' + p.name + '<small>T</small>';
     }
   }
 }
 function interactPerson(p) {
   if (!p || !G.running) return;
-  if (p.occluded) { toast('同学被建筑挡住了，绕过去再贴贴'); return; }
-  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.5) { toast('走近一点再和同学贴贴'); return; }
+  if (p.occluded) { toast(p.name + '被建筑挡住了，绕过去再贴贴'); return; }
+  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.5) { toast('走近一点再和' + p.name + '贴贴'); return; }
   var now = performance.now();
-  if (now < p.cooldown) { toast('这位同学刚摸过猫'); return; }
+  if (now < p.cooldown) { toast(p.name + '刚摸过猫'); return; }
   p.petT = 2.6;
   p.idle = 0;
   p.cooldown = now + 14000;
   p.labelMode = '';
   meow(0.5);
   G.merit += 2;
-  var gotFish = Math.random() < 0.35;
+  var petLuck = effLuck(COATS[G.cat] || {});
+  var gotFish = Math.random() < Math.min(0.72, 0.22 + 0.14 * petLuck);
   if (gotFish) G.fish += 1;
-  G.health = Math.min(100, G.health + 3);
+  G.health = Math.min(100, G.health + 4);
   var lines = ['好可爱的猫！', '可以摸摸吗？', '猫猫今天也在巡校呀', '给你一条小鱼干吧'];
   var line = lines[Math.floor(Math.random() * lines.length)];
-  toast('同学：' + line + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''));
+  toast(p.name + '：' + line + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''));
   renderHud(true);
 }
 function interactNearestPerson() {
@@ -1217,12 +1260,12 @@ function interactNearestPerson() {
     if (d < bd) { bd = d; best = PEOPLE[i]; }
   }
   if (best) interactPerson(best);
-  else toast('附近没有同学，去找找路边的人影');
+  else toast('附近没有人，去找找路边的人影');
 }
 
 function attackReach() {
   var c = COATS[G.cat] || { power: 1 };
-  return 1.55 + (c.power || 1) * 0.45;
+  return 1.55 + effPower(c) * 0.45;
 }
 function tryAttackAt(it) {
   if (!G.running || !it || it.broken) return;
@@ -1347,8 +1390,9 @@ function breakItem(it) {
   if (G.lastCam) screen = projectPoint(G.lastCam.Pm, G.lastCam.V, [it.x, it.y, it.z + 0.8]);
   if (it.good) {
     var mf = Math.max(1, Math.round(c.good || 1));
-    var ff = Math.round(3 * (0.7 + (c.luck || 1) * 0.3));
+    var ff = Math.round(3 * (0.7 + effLuck(c) * 0.3));
     G.fish += ff; G.merit += mf; G.heat = Math.max(0, G.heat - 0.15);
+    G.health = Math.min(100, G.health + 2);
     toast('清理「' + it.label + '」 · 猫德 +' + mf + ' · 小鱼干 +' + ff);
     missionEvent('good');
     if (screen) floatText('+' + ff + ' 小鱼干', '#69e39f', screen[0], screen[1] - 10);
@@ -1441,8 +1485,8 @@ function arrest() {
 }
 function updatePursuit(dt, now) {
   if (G.invuln > 0) G.invuln = Math.max(0, G.invuln - dt);
-  if (G.health > 0 && G.health < 100 && now - G.lastHurtAt > 5000) {
-    G.health = Math.min(100, G.health + dt * 4);
+  if (G.health > 0 && G.health < 100 && now - G.lastHurtAt > 3000) {
+    G.health = Math.min(100, G.health + dt * 10);
   }
   if (G.heat > 0) {
     var nearest = 1e9;
@@ -1765,18 +1809,23 @@ function statRow(label, val, hot) {
   var pct = Math.max(0, Math.min(100, (val / 5) * 100));
   return '<div class="hg-stat' + (hot ? ' hot' : '') + '"><span>' + label + '</span><span class="track"><i style="width:' + pct + '%"></i></span><b>' + val + '</b></div>';
 }
+function statCell(label, value, unit, note) {
+  return '<div class="hg-stat"><span class="sl">' + label + '</span><span class="sv">' + value +
+    '<small>' + unit + '</small></span><span class="se">' + note + '</span></div>';
+}
 function updateStats() {
   var box = $('hgStats'); if (!box) return;
   var c = COATS[G.cat] || {};
-  var s = c.stats || {};
+  if ($('hgStageName')) $('hgStageName').textContent = c.name || '';
+  if ($('hgStageDesc')) $('hgStageDesc').textContent = c.desc || '';
+  if ($('hgStageIndex')) $('hgStageIndex').textContent = ('0' + (G.cat + 1)).slice(-2) + ' / 0' + COATS.length;
+  if (landingRends.length) landingRends[0].coat = G.cat;
+  var sp = 2.6 * effSpeed(c), boostSp = 7.2 * effSpeed(c), jh = 1.02 * effJump(c), reach = 1.55 + effPower(c) * 0.45;
   box.innerHTML =
-    '<div class="hg-stats-head">当前：<b>' + (c.name || '') + '</b> · ' + (c.desc || '') + '</div>' +
-    '<div class="hg-stats-grid">' +
-    statRow('速度', s['速度'] || 3, false) +
-    statRow('弹跳', s['弹跳'] || 3, false) +
-    statRow('破坏', s['破坏'] || 3, true) +
-    statRow('好运', s['好运'] || 3, false) +
-    '</div>';
+    statCell('速度', sp.toFixed(2), 'm/s', '冲刺 ' + boostSp.toFixed(2) + ' m/s') +
+    statCell('弹跳', jh.toFixed(2), 'm', '初始跳高') +
+    statCell('破坏', reach.toFixed(2), 'm', '爪距') +
+    statCell('好运', '×' + (0.7 + effLuck(c) * 0.3).toFixed(2), '', '鱼获');
 }
 function buildRoster() {
   var wrap = $('hgRoster'); if (!wrap) return;
@@ -1784,52 +1833,54 @@ function buildRoster() {
   COATS.forEach(function (c, i) {
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'hg-card' + (i === G.cat ? ' on' : '');
-    btn.innerHTML = '<span class="badge">0' + (i + 1) + '</span>';
-    var cv = document.createElement('canvas');
-    cv.width = 264; cv.height = 280;
-    btn.appendChild(cv);
-    var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = c.name; btn.appendChild(nm);
-    var ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = c.desc; btn.appendChild(ds);
+    btn.className = 'hg-cat-tab' + (i === G.cat ? ' on' : '');
+    btn.innerHTML = '<b>' + (c.name || '') + '</b><small>' + (c.desc || '') + '</small>';
     btn.onclick = function () {
       G.cat = i;
-      var cards = wrap.querySelectorAll('.hg-card');
-      for (var k = 0; k < cards.length; k++) cards[k].classList.toggle('on', k === i);
+      var tabs = wrap.querySelectorAll('.hg-cat-tab');
+      for (var k = 0; k < tabs.length; k++) tabs[k].classList.toggle('on', k === i);
       updateStats();
     };
     wrap.appendChild(btn);
-    landingRends.push({ cv: cv, coat: i, renderer: new Cat3D.CatRenderer(cv, { lod: 1 }) });
   });
+  var heroCv = $('hgHeroCat');
+  if (heroCv && window.Cat3D && Cat3D.CatRenderer) {
+    landingRends.push({ cv: heroCv, coat: G.cat, renderer: new Cat3D.CatRenderer(heroCv, { lod: 1 }) });
+  }
   updateStats();
 }
 function buildSelectors() {
   var box = $('hgSelectors'); if (!box) return;
-  box.innerHTML = '<span class="lab">猫模型</span>';
+  box.innerHTML = '';
+  function group(label, kind) {
+    var wrap = document.createElement('div'); wrap.className = 'hg-pick-group';
+    var lb = document.createElement('span'); lb.className = 'hg-pick-label'; lb.textContent = label; wrap.appendChild(lb);
+    var opts = document.createElement('div'); opts.className = 'hg-pick-opts'; opts.dataset.kind = kind; wrap.appendChild(opts);
+    box.appendChild(wrap);
+    return opts;
+  }
+  var mo = group('猫模型', 'model');
   MODEL_LABELS.forEach(function (m) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'hg-sel' + (G.model === m[0] ? ' on' : ''); b.textContent = m[1];
+    b.type = 'button'; b.className = 'hg-pick-opt' + (G.model === m[0] ? ' on' : ''); b.textContent = m[1];
     b.onclick = function () {
       G.model = m[0];
-      var all = box.querySelectorAll('.hg-sel');
-      for (var i = 0; i < all.length; i++) {
-        if (all[i].dataset.kind === 'model') all[i].classList.toggle('on', all[i] === b);
-      }
+      var all = mo.querySelectorAll('.hg-pick-opt');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === b);
       toast('猫模型：' + m[1] + (m[0] === 'plush' ? ' · 写实绒毛' : ' · 低多边形方块'));
     };
-    b.dataset.kind = 'model';
-    box.appendChild(b);
+    mo.appendChild(b);
   });
-  var gap = document.createElement('span'); gap.className = 'lab'; gap.textContent = '季节'; box.appendChild(gap);
+  var so = group('季节', 'season');
   SEASONS.forEach(function (sn, i) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'hg-sel' + (G.season === i ? ' on' : ''); b.textContent = sn;
-    b.dataset.kind = 'season';
+    b.type = 'button'; b.className = 'hg-pick-opt' + (G.season === i ? ' on' : ''); b.textContent = sn;
     b.onclick = function () {
       G.season = i;
-      var all = box.querySelectorAll('.hg-sel');
-      for (var k = 0; k < all.length; k++) if (all[k].dataset.kind === 'season') all[k].classList.toggle('on', all[k] === b);
+      var all = so.querySelectorAll('.hg-pick-opt');
+      for (var k = 0; k < all.length; k++) all[k].classList.toggle('on', all[k] === b);
     };
-    box.appendChild(b);
+    so.appendChild(b);
   });
 }
 function animateLanding(now) {
@@ -1863,7 +1914,7 @@ function disposeLanding() {
 function setStartEnabled(on) {
   var b = $('hgStartBtn'); if (!b) return;
   b.disabled = !on;
-  b.textContent = on ? '化身为猫' : '正在加载三维校园…';
+  b.textContent = on ? '开始猫生' : '正在展开三维校园…';
 }
 function setMainRenderer() {
   /* 猫在游戏里按方块猫优先；plush 也保留 */
@@ -1943,7 +1994,7 @@ function startGame() {
   G.fish = 0; G.merit = 0; G.breaks = 0;
   G.invuln = 0; G.lastHurtAt = -1e9; G.lastBadAt = -1e9;
   G.riding = null; G.battery = 100; G.nearestRide = null; G.rideThrottle = 0;
-  PEOPLE_TARGET = 3 + Math.floor(Math.random() * 3);
+  PEOPLE_TARGET = (HG_MOBILE ? 2 : 3) + Math.floor(Math.random() * 3);
   PEOPLE_LAST_SPAWN = 0;
   G.view = 3; G.camYaw = 0; G.pitch = 14 * RAD;
   G.camDist = G.camDistTarget = 4.0; G.camArm = 4.0;
@@ -1967,7 +2018,7 @@ function startGame() {
   renderHud(true);
   updateCrosshair();
   showBanner('校园大扫除', '去拆 3 件垃圾；小蓝 / 黄小黄停在牌坊旁的校园停车点');
-  toast('化身「' + (COATS[G.cat] || {}).name + '」· 共享电动车在原版停车点 · 近车按 R · 路上有同学');
+  toast('化身「' + (COATS[G.cat] || {}).name + '」· 共享电动车在原版停车点 · 近车按 R · 路上有人');
   if (window.CatChaos) CatChaos.syncItems(ITEMS);
   syncEngineView();
 }
@@ -2162,6 +2213,9 @@ function frame(now) {
 function accountArrest() {}
 function boot() {
   G.baseZ = 0;
+  applyMobileMode();
+  window.addEventListener('resize', applyMobileMode);
+  window.addEventListener('orientationchange', applyMobileMode);
   document.title = '华农猫模拟器 · SCAU 开放世界';
   initMiniMap();
   buildRoster();
@@ -2266,7 +2320,7 @@ window.__hg = {
   people: function () {
     return PEOPLE.map(function (p) {
       var wsh = p.mesh && p.mesh.material && p.mesh.material.userData && p.mesh.material.userData.walker;
-      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
+      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, name: p.name, skinIdx: p.skinIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
     });
   },
   spawnPeople: function (n) { for (var i = 0; i < (n || 1); i++) spawnPerson(performance.now()); },
@@ -2278,3 +2332,4 @@ window.__hg = {
 boot();
 window.catRenderer = catRenderer;
 })();
+
