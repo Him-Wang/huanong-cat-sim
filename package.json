@@ -1,8 +1,8 @@
 {
   "name": "huanong-cat-sim",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "华农猫模拟器 v2 — 在真实华农五山校区 3D 地图里的 GTA 式开放世界猫游戏",
+  "description": "华农猫模拟器 v2.1 — 在真实华农五山校区 3D 地图里的 GTA 式开放世界猫游戏，可骑共享电动车",
   "scripts": {
     "build": "node src/build.js"
   }

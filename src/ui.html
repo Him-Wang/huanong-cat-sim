@@ -38,13 +38,15 @@
 </div>
 
 <div id="hgLabels"></div>
+<div id="hgVehicleLabels"></div>
+<button id="hgRidePrompt" type="button"></button>
 
 <div id="hgMini" class="hg-panel">
   <canvas id="hgMiniCanvas" width="368" height="368"></canvas>
   <div class="hg-mini-cap"><span>五山校区</span><b id="hgMiniPlace">华农牌坊</b></div>
   <div class="hg-vitals">
-    <div class="hg-vital hp"><span>生命</span><span class="vt"><i id="hgHealthBar"></i></span></div>
-    <div class="hg-vital st"><span>体力</span><span class="vt"><i id="hgStaminaBar"></i></span></div>
+    <div class="hg-vital hp"><span id="hgHealthLabel">生命</span><span class="vt"><i id="hgHealthBar"></i></span></div>
+    <div class="hg-vital st"><span id="hgStaminaLabel">体力</span><span class="vt"><i id="hgStaminaBar"></i></span></div>
   </div>
 </div>
 
@@ -73,12 +75,13 @@
     <div class="hg-selectors" id="hgSelectors"></div>
     <button id="hgStartBtn" disabled>正在加载三维校园…</button>
     <div class="hg-start-note">
-      真实华农五山校区 3D 地图 · 可破坏的 3D 单车、花盆、长椅、路灯、垃圾箱。<br>
+      真实华农五山校区 3D 地图 · 可破坏的 3D 单车、花盆、长椅、路灯、垃圾箱 · 可骑的共享电动车。<br>
       清理<span class="g">垃圾</span>得小鱼干和猫德；拆<span class="r">公物</span>会掉猫德、升通缉，<br>
       校卫队无人机会追来，跑远或甩掉通缉，再接下一单差事。<br>
       <span class="gold">全新重写：移动、相机、碰撞、渲染同步与全部界面。</span><br>
       2 种 3D 猫模型（毛绒猫 / 方块猫）× 5 只猫角色；方块猫四肢/头/尾独立关节，支持后腿站立。<br>
       键鼠 / 触屏摇杆 · 1–5 换猫 · Q/E 视角 · 滚轮缩放 · C 镜头回正。<br>
+      校园站点附近停着<span class="gold">共享电动车</span>：靠近按 R 或点标签上车，W 加速、A/D 转向、Shift 加电、S 刹车、R 下车。<br>
       <span class="credit">猫模型：Vuena / kernelCAD（CC0） · 校园地图：SCAU Four Seasons（GPLv3）</span>
     </div>
   </div>

@@ -27,6 +27,12 @@ var COATS = (window.Cat3D && Cat3D.COATS) ? Cat3D.COATS : [];
 var SEASONS = ['春', '夏', '秋', '冬'];
 var MODEL_LABELS = [['plush', '毛绒猫'], ['lowpoly', '方块猫']];
 var BODY_R = 0.12;
+var RIDE_BODY_R = 0.30;
+var RIDE_KIND = '共享电动车';
+var RIDE_SEAT = 0.70;
+var RIDE_SCOOTER_FWD = 0.24;
+var VEHICLE_R = 0.42;
+var RIDE_TOP_SPEED = 7.8, RIDE_BOOST_SPEED = 11.5;
 var GRAV = 19;
 var COYOTE = 0.10, JUMP_BUF = 0.12;
 
@@ -38,7 +44,8 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, stamina: 100,
-  upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0,
+  riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null,
+  upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
   drones: [], fish: 0, merit: 0, breaks: 0,
   missionIdx: 0, missionProgress: 0, missionEvadeArmed: false,
@@ -196,7 +203,9 @@ var ITEM_DEFS = {
 var GOOD_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return ITEM_DEFS[k].good; });
 var BAD_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return !ITEM_DEFS[k].good; });
 var ITEMS = [];
+var VEHICLES = [];
 var itemPool = 12;
+function bodyR() { return G.riding ? RIDE_BODY_R : BODY_R; }
 
 function makeItemMeta(kind) {
   var d = ITEM_DEFS[kind];
@@ -204,13 +213,13 @@ function makeItemMeta(kind) {
 }
 function itemTop(it) { return it.z + it.h; }
 function itemContains(it, x, y, extra) {
-  return Math.hypot(it.x - x, it.y - y) <= it.r + (extra || BODY_R);
+  return Math.hypot(it.x - x, it.y - y) <= it.r + (extra || bodyR());
 }
 function itemBlockAt(x, y, zRef) {
   for (var i = 0; i < ITEMS.length; i++) {
     var it = ITEMS[i];
     if (it.broken || !it.solid) continue;
-    if (!itemContains(it, x, y, BODY_R)) continue;
+    if (!itemContains(it, x, y, bodyR())) continue;
     if (itemTop(it) > zRef + 0.06) return it;
   }
   return null;
@@ -221,7 +230,7 @@ function groundAt(x, y, zRef) {
   for (var i = 0; i < ITEMS.length; i++) {
     var it = ITEMS[i];
     if (it.broken || !it.solid) continue;
-    if (Math.hypot(it.x - x, it.y - y) > it.r + BODY_R) continue;
+    if (Math.hypot(it.x - x, it.y - y) > it.r + bodyR()) continue;
     var top = itemTop(it);
     if (top <= zRef + 0.06 && top > z) z = top;
   }
@@ -239,12 +248,21 @@ function staticClear(x, y, dx, dy) {
   if (!walkablePoint(x, y)) return gapAhead(x, y, dx, dy);
   for (var i = 0; i < 4; i++) {
     var a = i * PI / 2;
-    if (!walkablePoint(x + Math.cos(a) * BODY_R, y + Math.sin(a) * BODY_R)) return false;
+    if (!walkablePoint(x + Math.cos(a) * bodyR(), y + Math.sin(a) * bodyR())) return false;
   }
   return true;
 }
+function vehicleBlockAt(x, y, zRef) {
+  for (var i = 0; i < VEHICLES.length; i++) {
+    var v = VEHICLES[i];
+    if (v.hidden || v.broken) continue;
+    if (Math.hypot(v.x - x, v.y - y) <= VEHICLE_R + bodyR()) return v;
+  }
+  return null;
+}
 function canMoveTo(x, y, zRef, dx, dy) {
   if (itemBlockAt(x, y, zRef)) return false;
+  if (vehicleBlockAt(x, y, zRef)) return false;
   if (G.grounded && baseHeight(x, y) > zRef + 0.42) return false; // 高台不能凭空走上去，需要跳
   return staticClear(x, y, dx, dy);
 }
@@ -256,7 +274,8 @@ function isUprightNow() {
   if (G.upright === null || G.upright === undefined) return !!(COATS[G.cat] && COATS[G.cat].upright);
   return !!G.upright;
 }
-function cameraFocusHeight() { return isUprightNow() ? 0.62 : 0.44; }
+function rideLift() { return G.riding ? RIDE_SEAT : 0; }
+function cameraFocusHeight() { return rideLift() + ((G.riding || isUprightNow()) ? 0.62 : 0.44); }
 function firstEyeHeight() { return isUprightNow() ? 0.78 : 0.46; }
 function cameraArmLimit(want) {
   var focus = [G.x, G.y, G.z + cameraFocusHeight()];
@@ -368,34 +387,44 @@ function renderOverlay(viewArg, cycleArg) {
   var distToCat = Math.hypot(eye[0] - G.x, eye[1] - G.y, eye[2] - (G.z + cameraFocusHeight()));
   var catVisible = G.view === 3 && distToCat > 0.85;
   var spd = Math.abs(G.speed);
+  var riding = !!G.riding;
   catRenderer.draw({
     coat: G.cat,
-    position: [G.x, G.y, G.z],
+    position: [G.x, G.y, G.z + rideLift()],
     yaw: G.yaw,
     eye: eye,
     view: V,
     proj: Pm,
     sun: [0.5, 0.3, 0.8],
     gait: G.gait,
-    speed: Math.min(1, spd / 4.2),
-    sprint: G.sprinting ? 1 : 0,
+    speed: riding ? 0 : Math.min(1, spd / 4.2),
+    sprint: (riding || !G.sprinting) ? 0 : 1,
     air: !G.grounded ? (G.vz > 0 ? 1 : -1) : 0,
-    tilt: !G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.11 : 0),
+    tilt: riding ? 0 : (!G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.11 : 0)),
     land: G.landT > 0 ? G.landT / 0.18 : 0,
-    attack: G.attackT > 0,
-    upright: G.upright,
+    attack: !riding && G.attackT > 0,
+    upright: riding ? true : G.upright,
     model: G.model,
     ground: groundAt(G.x, G.y, G.z),
     time: performance.now() / 1000,
     visible: true,
     hideCat: !catVisible
   });
+  if (G.rideMesh) {
+    G.rideMesh.visible = riding;
+    if (riding) {
+      var rr = G.yaw * RAD;
+      G.rideMesh.position.set(G.x + Math.sin(rr) * RIDE_SCOOTER_FWD, G.y + Math.cos(rr) * RIDE_SCOOTER_FWD, G.z);
+      G.rideMesh.rotation.z = -rr;
+    }
+  }
   G.lastCam = { viewArg: viewArg.slice(), cycle: cycleArg, eye: eye, dir: dir, V: V, Pm: Pm };
   updateShadowDOM(Pm, V, distToCat);
   var now = performance.now();
   if (now - G.labelLast > 65) {
     G.labelLast = now;
     updateItemLabels(Pm, V);
+    updateVehicleLabels(Pm, V);
     updateCrosshair();
   }
 }
@@ -403,11 +432,13 @@ function updateShadowDOM(Pm, V, dist) {
   var el = $('catShadow');
   if (!el) return;
   if (G.view !== 3 || dist < 0.95) { el.style.opacity = '0'; return; }
-  var s = projectPoint(Pm, V, [G.x, G.y, groundAt(G.x, G.y, G.z) + 0.012]);
+  var sxp = G.x, syp = G.y;
+  if (G.riding) { var shr = G.yaw * RAD; sxp += Math.sin(shr) * RIDE_SCOOTER_FWD; syp += Math.cos(shr) * RIDE_SCOOTER_FWD; }
+  var s = projectPoint(Pm, V, [sxp, syp, groundAt(sxp, syp, G.z) + 0.012]);
   if (!s) { el.style.opacity = '0'; return; }
   var h = Math.max(0, G.z - baseHeight(G.x, G.y));
   var k = clamp(h / 1.5, 0, 1);
-  var w = clamp(310 / Math.max(0.9, dist), 38, 185) * (1 + k * 0.35);
+  var w = clamp(310 / Math.max(0.9, dist), 38, 185) * (1 + k * 0.35) * (G.riding ? 1.55 : 1);
   el.style.width = w.toFixed(0) + 'px';
   el.style.height = (w * 0.39).toFixed(0) + 'px';
   el.style.transform = 'translate(' + s[0].toFixed(0) + 'px,' + s[1].toFixed(0) + 'px) translate(-50%,-50%)';
@@ -419,38 +450,79 @@ function updateShadowDOM(Pm, V, dist) {
    ============================================================ */
 function updateMovement(dt) {
   var c = COATS[G.cat] || { speed: 1 };
-  var f = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0) - joy.y;
-  var r = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joy.x;
-  var len = Math.hypot(f, r);
+  var rawF = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0) - joy.y;
+  var rawR = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joy.x;
+  var len = Math.hypot(rawF, rawR);
   var mag = Math.min(1, len);
   var moving = len > 0.06;
-  var dirX = 0, dirY = 0;
-  if (moving) {
-    f /= len; r /= len;
-    var cy = G.camYaw * RAD;
-    dirX = Math.sin(cy) * f + Math.cos(cy) * r;
-    dirY = Math.cos(cy) * f - Math.sin(cy) * r;
-    var dl = Math.hypot(dirX, dirY) || 1;
-    dirX /= dl; dirY /= dl;
-    var targetYaw = Math.atan2(dirX, dirY) / RAD;
-    G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
-    G.yaw = ((G.yaw % 360) + 360) % 360;
+  var shifting = !!(keys['shift'] || G.touchSprint);
+  var dirX = 0, dirY = 0, targetVx = 0, targetVy = 0, accel = 0;
+  var wantSprint = false, boosting = false;
+
+  if (G.riding) {
+    /* 电动车：W/S 油门与刹车，A/D 转向，Shift 电门加速；不在这里做左右平移。 */
+    var veh = G.riding;
+    var throttle = clamp(rawF, -1, 1), steer = clamp(rawR, -1, 1);
+    var yr = G.yaw * RAD, hx = Math.sin(yr), hy = Math.cos(yr);
+    var forward = G.vx * hx + G.vy * hy;
+    if (Math.abs(steer) > 0.06 && Math.abs(forward) > 0.30) {
+      var sf = clamp(Math.abs(forward) / 5.5, 0.32, 1);
+      var turn = steer * 112 * sf * dt;
+      if (forward < -0.2) turn = -turn;
+      G.yaw = ((G.yaw + turn) % 360 + 360) % 360;
+      yr = G.yaw * RAD; hx = Math.sin(yr); hy = Math.cos(yr);
+      forward = G.vx * hx + G.vy * hy;
+    }
+    boosting = shifting && throttle > 0.05 && G.battery > 0.5;
+    var maxRide = boosting ? RIDE_BOOST_SPEED : (G.battery > 0.5 ? RIDE_TOP_SPEED : 4.2);
+    var target = 0;
+    if (throttle > 0.05) target = maxRide * throttle;
+    else if (throttle < -0.05) {
+      if (forward > 0.5) target = 0;
+      else target = -2.6 * (-throttle);
+    }
+    accel = throttle > 0.05 ? 6.5 : (throttle < -0.05 && forward > 0.5 ? 10.0 : 2.4);
+    dirX = Math.sin(G.yaw * RAD); dirY = Math.cos(G.yaw * RAD);
+    targetVx = dirX * target; targetVy = dirY * target;
+    G.sprinting = boosting;
+    if (boosting) G.battery = Math.max(0, G.battery - 18 * dt);
+    else if (G.battery <= 0.5) G.battery = Math.min(100, G.battery + (throttle > 0.05 ? 2.0 : 5.0) * dt);
+    else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 1.35 * dt);
+    else G.battery = Math.min(100, G.battery + 4.5 * dt);
+    veh.battery = G.battery;
+    G.stamina = Math.min(100, G.stamina + dt * 10);
+  } else {
+    var f = rawF, r = rawR;
+    if (moving) {
+      f /= len; r /= len;
+      var cy = G.camYaw * RAD;
+      dirX = Math.sin(cy) * f + Math.cos(cy) * r;
+      dirY = Math.cos(cy) * f - Math.sin(cy) * r;
+      var dl = Math.hypot(dirX, dirY) || 1;
+      dirX /= dl; dirY /= dl;
+      var targetYaw = Math.atan2(dirX, dirY) / RAD;
+      G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
+      G.yaw = ((G.yaw % 360) + 360) % 360;
+    }
+    wantSprint = shifting && moving && f > 0.08 && G.stamina > 0 && mag > 0.85;
+    var maxSp = (wantSprint ? 4.8 : 2.6) * (c.speed || 1);
+    targetVx = moving ? dirX * maxSp * mag : 0;
+    targetVy = moving ? dirY * maxSp * mag : 0;
+    accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
   }
 
-  var shifting = !!(keys['shift'] || G.touchSprint);
-  var wantSprint = shifting && moving && f > 0.08 && G.stamina > 0 && mag > 0.85;
-  var maxSp = (wantSprint ? 4.8 : 2.6) * (c.speed || 1);
-  var targetVx = moving ? dirX * maxSp * mag : 0;
-  var targetVy = moving ? dirY * maxSp * mag : 0;
-  var accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
   var k = Math.min(1, dt * accel);
   G.vx += (targetVx - G.vx) * k;
   G.vy += (targetVy - G.vy) * k;
   G.speed = Math.hypot(G.vx, G.vy);
-  if (!moving && G.speed < 0.035) { G.vx = 0; G.vy = 0; G.speed = 0; }
-  G.sprinting = wantSprint && G.speed > 1.5;
-  if (G.sprinting) G.stamina = Math.max(0, G.stamina - dt * 22);
-  else G.stamina = Math.min(100, G.stamina + dt * 18);
+  if (!moving && !G.riding && G.speed < 0.035) { G.vx = 0; G.vy = 0; G.speed = 0; }
+  if (!G.riding) {
+    G.sprinting = wantSprint && G.speed > 1.5;
+    if (G.sprinting) G.stamina = Math.max(0, G.stamina - dt * 22);
+    else G.stamina = Math.min(100, G.stamina + dt * 18);
+  } else {
+    G.sprinting = boosting;
+  }
 
   /* 位置推进：速度矢量 + 滑动碰撞 + 小步长防穿墙。 */
   var dx = G.vx * dt, dy = G.vy * dt;
@@ -459,8 +531,8 @@ function updateMovement(dt) {
   for (var q = 0; q < steps; q++) {
     var nx = G.x + sx, ny = G.y + sy;
     if (Math.abs(sx) + Math.abs(sy) < 0.00002) break;
-    /* 冲刺撞到实体道具：本帧就撞碎并穿过去，不再先撞停再等判定。 */
-    if (G.sprinting) {
+    /* 步行冲刺撞到实体道具：本帧就撞碎并穿过去。骑车时不触发这个步行规则。 */
+    if (G.sprinting && !G.riding) {
       var hitItem = itemBlockAt(nx, ny, G.z);
       if (hitItem) breakItem(hitItem);
     }
@@ -485,7 +557,7 @@ function updateMovement(dt) {
     var lg = groundAt(G.x, G.y, G.z);
     if (G.vz <= 0 && G.z <= lg) {
       G.z = lg; G.vz = 0; G.grounded = true; G.landT = 0.16; G.coyote = COYOTE;
-      meow(0.16);
+      if (!G.riding) meow(0.16);
       if (G.jumpBuf > 0) { G.jumpBuf = 0; doJump(); }
     } else if (G.coyote > 0) {
       G.coyote = Math.max(0, G.coyote - dt);
@@ -496,17 +568,17 @@ function updateMovement(dt) {
   if (G.attackT > 0) G.attackT -= dt;
   if (G.attackCd > 0) G.attackCd -= dt;
 
-  G.gait += dt * (2.2 + Math.abs(G.speed) * 3.0 + (G.sprinting ? 5.0 : 0));
+  G.gait += dt * (2.2 + Math.abs(G.speed) * (G.riding ? 0.6 : 3.0) + (G.sprinting && !G.riding ? 5.0 : 0));
 }
 function doJump() {
   if (!G.running) return;
   var c = COATS[G.cat] || { jump: 1 };
-  var h = 1.02 * (c.jump || 1);
+  var h = (G.riding ? 0.55 : 1.02) * (c.jump || 1);
   G.vz = Math.sqrt(2 * GRAV * h);
   G.grounded = false;
   G.coyote = 0;
   G.landT = 0;
-  meow(0.42);
+  if (!G.riding) meow(0.42);
 }
 function jump() {
   if (!G.running) return;
@@ -514,8 +586,8 @@ function jump() {
   else G.jumpBuf = JUMP_BUF;
 }
 function updateAfterMove(dt, now) {
-  /* 冲刺擦过小件垃圾/道具：也撞碎。实体阻挡已在移动循环里处理。 */
-  if (G.sprinting) {
+  /* 步行冲刺擦过小件垃圾/道具：也撞碎。骑车时由电动车碰撞规则处理。 */
+  if (G.sprinting && !G.riding) {
     for (var i = 0; i < ITEMS.length; i++) {
       var it = ITEMS[i];
       if (it.broken) continue;
@@ -542,6 +614,11 @@ function randomItemSpot() {
     var ok = true;
     for (var i = 0; i < ITEMS.length; i++) {
       if (Math.hypot(ITEMS[i].x - x, ITEMS[i].y - y) < 2.15) { ok = false; break; }
+    }
+    if (ok) {
+      for (var vi = 0; vi < VEHICLES.length; vi++) {
+        if (Math.hypot(VEHICLES[vi].x - x, VEHICLES[vi].y - y) < 2.2) { ok = false; break; }
+      }
     }
     if (!ok) continue;
     return [x, y, baseHeight(x, y)];
@@ -638,23 +715,231 @@ function updateItems(now) {
     if (window.CatChaos) CatChaos.syncItems(ITEMS);
   }
 }
+/* ---------- 共享电动车：停放、上车、骑行、下车 ---------- */
+var VEHICLE_LABEL_H = 1.12;
+function vehicleSpotForSite(site, idx) {
+  var yr = Math.atan2(-site[0], -site[1]);
+  var offsets = [0.55, -0.55, 0.9, -0.9, 0, 1.25, -1.25, Math.PI, 2.2, -2.2];
+  var radii = [3.9, 4.6, 5.3, 6.0, 7.5, 9.2];
+  for (var ri = 0; ri < radii.length; ri++) {
+    for (var ai = 0; ai < offsets.length; ai++) {
+      var a = yr + offsets[ai], r = radii[ri];
+      var x = site[0] + Math.sin(a) * r, y = site[1] + Math.cos(a) * r;
+      if (!walkablePoint(x, y)) continue;
+      if (Math.hypot(x - G.x, y - G.y) < 2.3) continue;
+      var ok = true;
+      for (var ii = 0; ii < ITEMS.length; ii++) {
+        if (Math.hypot(ITEMS[ii].x - x, ITEMS[ii].y - y) < 2.15) { ok = false; break; }
+      }
+      if (ok) {
+        for (var vi = 0; vi < VEHICLES.length; vi++) {
+          if (Math.hypot(VEHICLES[vi].x - x, VEHICLES[vi].y - y) < 2.7) { ok = false; break; }
+        }
+      }
+      if (ok) {
+        /* 车头朝向选“最开阔”的一条射线，避免一上车就顶在牌坊/墙面上。 */
+        var bestDir = a, bestClear = -1;
+        for (var di = 0; di < 8; di++) {
+          var d = a + di * Math.PI / 4;
+          var clear = 0;
+          for (var dd = 0.6; dd <= 4.5; dd += 0.6) {
+            if (walkablePoint(x + Math.sin(d) * dd, y + Math.cos(d) * dd)) clear++;
+          }
+          if (clear > bestClear) { bestClear = clear; bestDir = d; }
+        }
+        return [x, y, bestDir];
+      }
+    }
+  }
+  return null;
+}
+function seedVehicles() {
+  VEHICLES = [];
+  var sp = getSpawns();
+  for (var i = 0; i < sp.length; i++) {
+    if (!sp[i]) continue;
+    var spot = vehicleSpotForSite(sp[i], i);
+    if (!spot) continue;
+    VEHICLES.push({
+      kind: RIDE_KIND, x: spot[0], y: spot[1], z: baseHeight(spot[0], spot[1]),
+      yaw: ((spot[2] * 180 / PI) % 360 + 360) % 360,
+      hidden: false, broken: false, battery: 100, r: VEHICLE_R, h: 1.12,
+      el: null, _prop: null, _propKind: null, vehicle: true, home: i
+    });
+  }
+  rebuildVehicleLabels();
+  if (window.CatChaos) CatChaos.syncItems(VEHICLES);
+  ensureRideMesh();
+}
+function rebuildVehicleLabels() {
+  var box = $('hgVehicleLabels');
+  if (!box) return;
+  box.innerHTML = '';
+  VEHICLES.forEach(function (v) {
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'hg-label veh';
+    el.innerHTML = '<span class="ic">⚡</span>共享电动车<small>骑</small>';
+    el.onclick = function (e) { e.stopPropagation(); tryMountAt(v); };
+    box.appendChild(el);
+    v.el = el;
+  });
+}
+function updateVehicleLabels(Pm, V) {
+  for (var i = 0; i < VEHICLES.length; i++) {
+    var v = VEHICLES[i], el = v.el;
+    if (!el) continue;
+    if (v.hidden || v.broken) { el.style.display = 'none'; continue; }
+    var d = Math.hypot(v.x - G.x, v.y - G.y);
+    if (d > 14) { el.style.display = 'none'; continue; }
+    var p = projectPoint(Pm, V, [v.x, v.y, v.z + VEHICLE_LABEL_H]);
+    if (!p || p[0] < -80 || p[0] > innerWidth + 80 || p[1] < -40 || p[1] > innerHeight + 40) {
+      el.style.display = 'none'; continue;
+    }
+    el.style.display = 'flex';
+    el.style.transform = 'translate(' + p[0].toFixed(0) + 'px,' + p[1].toFixed(0) + 'px) translate(-50%,-50%)';
+    el.style.opacity = d < 8 ? '1' : '0.62';
+  }
+}
+function nearestVehicle(maxDist) {
+  var best = null, bd = maxDist || 6.0;
+  for (var i = 0; i < VEHICLES.length; i++) {
+    var v = VEHICLES[i];
+    if (v.hidden || v.broken) continue;
+    var d = Math.hypot(v.x - G.x, v.y - G.y);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function ensureRideMesh() {
+  if (G.rideMesh || !catRenderer || !catRenderer.scene) return;
+  for (var i = 0; i < VEHICLES.length; i++) {
+    if (VEHICLES[i]._prop) {
+      var m = VEHICLES[i]._prop.clone();
+      m.rotation.z = 0;
+      m.position.set(0, 0, 0);
+      m.visible = false;
+      catRenderer.scene.add(m);
+      G.rideMesh = m;
+      return;
+    }
+  }
+}
+function refreshRideButtons() {
+  var vb = document.querySelector('#hgAbilities [data-act="view"]');
+  if (vb) vb.innerHTML = G.riding ? '<span class="ic">↧</span><span>下车</span>' : '<span class="ic">◉</span><span>视角</span>';
+  var ab = document.querySelector('#hgAbilities [data-act="attackBtn"]');
+  if (ab) ab.innerHTML = G.riding ? '<span class="ic">🔔</span><span>铃</span>' : '<span class="ic">✦</span><span>拆</span>';
+}
+function startRide(veh) {
+  if (!G.running || G.riding || !veh || veh.hidden) return;
+  if (!G.grounded) { toast('落地后再上车'); return; }
+  if (Math.hypot(veh.x - G.x, veh.y - G.y) > 6.2) { toast('走近共享电动车再骑'); return; }
+  G.riding = veh;
+  veh.hidden = true;
+  veh.battery = (typeof veh.battery === 'number' ? veh.battery : 100);
+  G.battery = veh.battery;
+  G.x = veh.x; G.y = veh.y; G.z = veh.z; G.yaw = veh.yaw;
+  G.vx = G.vy = G.vz = 0; G.grounded = true; G.coyote = 0; G.jumpBuf = 0; G.landT = 0;
+  G.sprinting = false; G.attackT = 0;
+  G.ridePrevDist = G.camDistTarget;
+  G.camYaw = G.yaw; G.pitch = 15 * RAD;
+  G.camDistTarget = 5.0; G.camDist = Math.max(G.camDist, 4.2);
+  G.view = 3;
+  ensureRideMesh();
+  if (G.rideMesh) {
+    var sr = G.yaw * RAD;
+    G.rideMesh.visible = true;
+    G.rideMesh.position.set(G.x + Math.sin(sr) * RIDE_SCOOTER_FWD, G.y + Math.cos(sr) * RIDE_SCOOTER_FWD, G.z);
+    G.rideMesh.rotation.z = -sr;
+  }
+  if (window.CatChaos) CatChaos.syncItems(VEHICLES);
+  refreshRideButtons();
+  updateCrosshair();
+  renderHud(true);
+  toast('骑上共享电动车 · W 加速 · A/D 转向 · Shift 加速 · R 下车');
+}
+function endRide(force) {
+  if (!G.riding) return;
+  var veh = G.riding;
+  if (!force && Math.abs(G.speed) > 2.2) { toast('先按 S 刹车再下车'); return; }
+  var oldX = G.x, oldY = G.y, oldYaw = G.yaw;
+  veh.x = oldX + Math.sin(oldYaw * RAD) * RIDE_SCOOTER_FWD;
+  veh.y = oldY + Math.cos(oldYaw * RAD) * RIDE_SCOOTER_FWD;
+  veh.z = groundAt(veh.x, veh.y, G.z); veh.yaw = oldYaw;
+  veh.battery = G.battery; veh.hidden = false;
+  G.riding = null;
+  /* 下车时把猫放到车侧，避免和刚停下的车重叠。 */
+  var yr = oldYaw * RAD;
+  var side = Math.cos(yr) * 0.96, sideY = -Math.sin(yr) * 0.96;
+  var cands = [[oldX + side, oldY + sideY], [oldX - side, oldY - sideY],
+    [oldX - Math.sin(yr) * 1.1, oldY - Math.cos(yr) * 1.1]];
+  for (var ci = 0; ci < cands.length; ci++) {
+    var cx = cands[ci][0], cy = cands[ci][1];
+    if (!walkablePoint(cx, cy)) continue;
+    if (itemBlockAt(cx, cy, G.z) || vehicleBlockAt(cx, cy, G.z)) continue;
+    G.x = cx; G.y = cy; break;
+  }
+  G.z = groundAt(G.x, G.y, G.z);
+  G.vx = G.vy = G.vz = 0; G.grounded = true; G.sprinting = false;
+  if (G.rideMesh) G.rideMesh.visible = false;
+  if (window.CatChaos) CatChaos.syncItems(VEHICLES);
+  G.camDistTarget = clamp(G.ridePrevDist || 4.0, 2.2, 7.0);
+  refreshRideButtons();
+  updateCrosshair();
+  renderHud(true);
+  toast('下车了');
+}
+function tryMountAt(veh) {
+  if (!G.running || G.riding || !veh) return;
+  if (veh.hidden) return;
+  if (Math.hypot(veh.x - G.x, veh.y - G.y) > 6.2) { toast('走近共享电动车再骑'); return; }
+  startRide(veh);
+}
+function toggleRide() {
+  if (G.riding) { endRide(false); return; }
+  var v = nearestVehicle(6.0);
+  if (v) startRide(v); else toast('附近没有共享电动车');
+}
+function updateRidePrompt() {
+  var pr = $('hgRidePrompt');
+  if (!pr) return;
+  if (!G.running) { pr.classList.remove('on'); return; }
+  if (G.riding) {
+    pr.classList.add('on');
+    pr.innerHTML = '<b>⚡ 共享电动车</b> ' + Math.round(Math.abs(G.speed) * 3.6) + ' km/h · W 加速 · A/D 转向 · S 刹车 · Shift 加速 · R 下车'
+      + '<small>电量 ' + Math.round(G.battery) + '% · 点这里或按 R 下车</small>';
+    return;
+  }
+  var v = nearestVehicle(6.0);
+  G.nearestRide = v;
+  if (v) {
+    pr.classList.add('on');
+    pr.innerHTML = '<b>⚡ 共享电动车</b> 按 R 骑上去<small>电量 ' + Math.round(v.battery) + '% · 点这里也可以</small>';
+  } else {
+    pr.classList.remove('on');
+  }
+}
+
 function attackReach() {
   var c = COATS[G.cat] || { power: 1 };
   return 1.55 + (c.power || 1) * 0.45;
 }
 function tryAttackAt(it) {
   if (!G.running || !it || it.broken) return;
+  if (G.riding) { ringBell(); return; }
   if (Math.hypot(it.x - G.x, it.y - G.y) > attackReach()) { toast('太远了，靠近再拆'); return; }
   attackItem(it);
 }
 function attackItem(it) {
-  if (!G.running || !it || it.broken) return;
+  if (!G.running || G.riding || !it || it.broken) return;
   G.attackT = 0.28;
   G.attackCd = 0.24;
   breakItem(it);
 }
 function attack() {
   if (!G.running || G.attackCd > 0) return;
+  if (G.riding) { ringBell(); return; }
   G.attackT = 0.28;
   G.attackCd = 0.24;
   flashHit();
@@ -841,6 +1126,7 @@ function playerHurt(amount) {
   if (G.health <= 0) arrest();
 }
 function arrest() {
+  if (G.riding) endRide(true);
   G.heat = 0; G.stars = 0; G.drones = [];
   G.health = 100; G.invuln = 2.5;
   G.merit = Math.max(-999, G.merit - 10);
@@ -962,6 +1248,24 @@ function crashSound(bad) {
   } catch (e) {}
 }
 
+function ringBell() {
+  if (G.attackCd > 0) return;
+  G.attackCd = 0.28;
+  try {
+    var ac = audio(), t = ac.currentTime;
+    for (var i = 0; i < 2; i++) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(i ? 1760 : 1320, t + i * 0.14);
+      g.gain.setValueAtTime(0.0001, t + i * 0.14);
+      g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.14 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.14 + 0.16);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.17);
+    }
+  } catch (e) {}
+}
+
 /* ============================================================
    12. HUD / 小地图
    ============================================================ */
@@ -980,7 +1284,10 @@ function renderHud(force) {
     if (hbox) hbox.classList.toggle('low', G.health < 30);
   }
   var st = $('hgStaminaBar');
-  if (st) st.style.width = clamp(G.stamina, 0, 100) + '%';
+  var stBox = st && st.parentElement && st.parentElement.parentElement;
+  if (st) st.style.width = clamp(G.riding ? G.battery : G.stamina, 0, 100) + '%';
+  if ($('hgStaminaLabel')) $('hgStaminaLabel').textContent = G.riding ? '电量' : '体力';
+  if (stBox) stBox.classList.toggle('ev', !!G.riding);
   var m = currentMission(), p = Math.min(G.missionProgress, m.goal);
   if ($('hgMissionTitle')) $('hgMissionTitle').textContent = m.title;
   if ($('hgMissionDesc')) $('hgMissionDesc').textContent = m.desc;
@@ -989,9 +1296,14 @@ function renderHud(force) {
   if ($('hgMiniPlace')) $('hgMiniPlace').textContent = placeName();
   var hint = $('hgHint');
   if (hint) {
-    if (G.health <= 0) hint.innerHTML = '<b>被校卫队抓住</b> · 正在送回安全点';
-    else hint.innerHTML = '<b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · F 站立';
+    if (G.riding) hint.style.display = 'none';
+    else {
+      hint.style.display = '';
+      if (G.health <= 0) hint.innerHTML = '<b>被校卫队抓住</b> · 正在送回安全点';
+      else hint.innerHTML = '<b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · F 站立';
+    }
   }
+  updateRidePrompt();
 }
 function updateCrosshair() {
   var el = $('hgCrosshair'); if (!el) return;
@@ -1051,6 +1363,15 @@ function drawMiniMap() {
     if (ip[0] < 7 || ip[0] > W - 7 || ip[1] < 7 || ip[1] > H - 7) continue;
     c.beginPath(); c.arc(ip[0], ip[1], 3.4, 0, PI * 2);
     c.fillStyle = it.good ? '#69e39f' : '#ff5c64'; c.fill();
+  }
+  for (var vv = 0; vv < VEHICLES.length; vv++) {
+    var vv2 = VEHICLES[vv]; if (vv2.hidden || vv2.broken) continue;
+    var vp = toMap(vv2.x, vv2.y);
+    if (vp[0] < 7 || vp[0] > W - 7 || vp[1] < 7 || vp[1] > H - 7) continue;
+    c.beginPath(); c.arc(vp[0], vp[1], 4.2, 0, PI * 2);
+    c.fillStyle = 'rgba(90,235,245,.22)'; c.fill();
+    c.beginPath(); c.arc(vp[0], vp[1], 2.5, 0, PI * 2);
+    c.fillStyle = '#6ff2f7'; c.fill();
   }
   for (var d = 0; d < G.drones.length; d++) {
     var dp = toMap(G.drones[d].x, G.drones[d].y);
@@ -1191,6 +1512,7 @@ function setCat(i) {
   renderHud(true);
 }
 function setView(v) {
+  if (G.riding && v === 1) { toast('骑车时请保持第三人称'); return; }
   G.view = v;
   if (v === 1) {
     G.pitch = clamp(G.pitch, -55 * RAD, 75 * RAD);
@@ -1203,6 +1525,7 @@ function setView(v) {
 }
 function toggleView() { setView(G.view === 1 ? 3 : 1); }
 function toggleUpright() {
+  if (G.riding) { toast('骑行中保持坐姿'); return; }
   if (G.upright === null) G.upright = !!(COATS[G.cat] && COATS[G.cat].upright);
   G.upright = !G.upright;
   toast(G.upright ? '站起来了 · 直立行走' : '蹲下 · 四足行走');
@@ -1224,6 +1547,7 @@ function nearestNavClear(x, y) {
   return [x, y];
 }
 function spawnAt(i) {
+  if (G.riding) endRide(true);
   var sp = getSpawns();
   i = ((i % sp.length) + sp.length) % sp.length;
   var s = sp[i] || [0, 0, 0];
@@ -1255,6 +1579,8 @@ function startGame() {
   G.health = 100; G.heat = 0; G.stars = 0; G.drones = [];
   G.fish = 0; G.merit = 0; G.breaks = 0;
   G.invuln = 0; G.lastHurtAt = -1e9; G.lastBadAt = -1e9;
+  G.riding = null; G.battery = 100; G.nearestRide = null;
+  if (G.rideMesh) G.rideMesh.visible = false;
   G.view = 3; G.camYaw = 0; G.pitch = 14 * RAD;
   G.camDist = G.camDistTarget = 4.0; G.camArm = 4.0;
   G.lastFrame = performance.now();
@@ -1270,12 +1596,14 @@ function startGame() {
   disposeLanding();
   var sp = getSpawns(), start = Math.min(17, Math.max(0, sp.length - 1));
   spawnAt(start);
+  seedVehicles();
   initMissions();
   refreshWanted();
+  refreshRideButtons();
   renderHud(true);
   updateCrosshair();
-  showBanner('校园大扫除', '新游戏层 · 先去拆 3 件垃圾热身');
-  toast('化身「' + (COATS[G.cat] || {}).name + '」· WASD 移动 · 拖动转视角 · 滚轮缩放');
+  showBanner('校园大扫除', '去拆 3 件垃圾，或按 R 骑上共享电动车逛逛');
+  toast('化身「' + (COATS[G.cat] || {}).name + '」· WASD 移动 · 近共享电动车按 R 骑 · 滚轮缩放');
   if (window.CatChaos) CatChaos.syncItems(ITEMS);
   syncEngineView();
 }
@@ -1295,6 +1623,7 @@ window.addEventListener('keydown', function (e) {
   if (k === 'q' && !e.repeat) setView(1);
   if (k === 'e' && !e.repeat) setView(3);
   if (k === 'f' && !e.repeat) toggleUpright();
+  if (k === 'r' && !e.repeat) toggleRide();
   if (k === 'c' && !e.repeat) recenterCamera();
   if (k >= '1' && k <= '5' && !e.repeat) setCat(+k - 1);
 }, true);
@@ -1396,7 +1725,7 @@ function bindUi() {
       if (act === 'jump') b.onclick = function () { jump(); };
       else if (act === 'attack' || act === 'attackBtn') b.onclick = function () { attack(); };
       else if (act === 'stand') b.onclick = function () { toggleUpright(); };
-      else if (act === 'view') b.onclick = function () { toggleView(); };
+      else if (act === 'view') b.onclick = function () { if (G.riding) endRide(false); else toggleView(); };
       else if (act === 'cat') b.onclick = function () { setCat((G.cat + 1) % Math.max(1, COATS.length)); };
       else if (act === 'sound') b.onclick = function () { meow(1); };
       else if (act === 'sprint') {
@@ -1408,6 +1737,12 @@ function bindUi() {
     })(buttons[i]);
     buttons[i].addEventListener('click', function () { try { this.blur(); } catch (e) {} });
   }
+  var rp = $('hgRidePrompt');
+  if (rp) rp.onclick = function () {
+    try { rp.blur(); } catch (e) {}
+    if (G.riding) endRide(false);
+    else { var v = nearestVehicle(6.0); if (v) startRide(v); else toast('附近没有共享电动车'); }
+  };
   var quit = $('hgQuit');
   if (quit) quit.onclick = function () { G.running = false; document.body.classList.remove('sim-mode'); location.reload(); };
   var start = $('hgStartBtn');
@@ -1423,6 +1758,10 @@ function bindUi() {
    ============================================================ */
 function update(dt, now) {
   updateMovement(dt);
+  /* 骑车时让镜头慢慢回到车尾；步行时不自动转镜头（避免按住 A/D 绕圈）。 */
+  if (G.riding && G.view === 3 && G.speed > 1.0 && now - (G.lastDragAt || -1e9) > 650) {
+    G.camYaw = ((G.camYaw + angleDiff(G.yaw, G.camYaw) * Math.min(1, dt * 2.8)) % 360 + 360) % 360;
+  }
   updateCamera(dt);
   updatePlace(now);
   updateAfterMove(dt, now);
@@ -1499,6 +1838,9 @@ window.__hg = {
       mission: currentMission().title, missionProgress: G.missionProgress,
       fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps,
       frameCount: G.frameCount, engineDraws: G.engineDraws,
+      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length,
+      nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
+      nearRide: (function () { var v = nearestVehicle(6.0); return v ? Math.hypot(v.x - G.x, v.y - G.y) : null; })(),
       engineMs: +G.engineMs.toFixed(2), overlayMs: +G.overlayMs.toFixed(2)
     };
   },
@@ -1507,6 +1849,7 @@ window.__hg = {
   attack: attack,
   setView: setView,
   teleport: function (x, y, yaw) {
+    if (G.riding) endRide(true);
     var p = nearestNavClear(x, y);
     G.x = p[0]; G.y = p[1];
     if (typeof yaw === 'number') G.camYaw = yaw;
@@ -1538,6 +1881,18 @@ window.__hg = {
   hurt: playerHurt,
   setUpright: function (v) { G.upright = (v === null ? null : !!v); },
   setModel: function (m) { if (m === 'lowpoly' || m === 'plush') G.model = m; },
+  vehicles: function () {
+    return VEHICLES.map(function (v) {
+      return { x: v.x, y: v.y, z: v.z, yaw: v.yaw, hidden: v.hidden, battery: v.battery, home: v.home };
+    });
+  },
+  mountNearest: function () {
+    var v = nearestVehicle(6.0);
+    if (v) { startRide(v); return true; }
+    return false;
+  },
+  endRide: function () { endRide(true); },
+  setBattery: function (v) { G.battery = clamp(+v || 0, 0, 100); if (G.riding) G.riding.battery = G.battery; },
   start: startGame
 };
 boot();
