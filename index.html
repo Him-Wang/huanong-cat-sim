@@ -9341,7 +9341,7 @@ var G = {
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, stamina: 100,
   climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0, climbTx: 0, climbTy: 0,
-  roofMap: null, wallMap: null, shakeT: 0, shakeMax: 0, shakeAmp: 0,
+  roofMap: null, wallMap: null, shakeT: 0, shakeMax: 0, shakeAmp: 0, hitStopT: 0,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
@@ -11150,6 +11150,7 @@ function addDent(hit) {
   toast('砸出一个坑 · 墙没塌');
   crashSound(1);
   cameraShake(0.14, 0.26);
+  hitStop(0.06);
   flashHit();
   return true;
 }
@@ -11272,6 +11273,7 @@ function breakItem(it) {
     if (screen) floatText(it.exclusive ? '专属破坏 +' + xr + ' 鱼干' : '猫德 -' + 2 * bf, '#ff8b7a', screen[0], screen[1] - 10);
   }
   crashSound(it.good ? 0 : 1);
+  hitStop(it.exclusive ? 0.085 : 0.055);
   cameraShake(it.exclusive ? 0.18 : 0.11, it.exclusive ? 0.30 : 0.22);
   flashHit();
   renderHud(true);
@@ -12102,8 +12104,22 @@ function bindUi() {
 /* ============================================================
    16. 主循环
    ============================================================ */
+function hitStop(sec) {
+  if (!G.running) return;
+  G.hitStopT = Math.max(G.hitStopT || 0, sec || 0.06);
+}
 function update(dt, now) {
   if (G.shakeT > 0) G.shakeT = Math.max(0, G.shakeT - dt);
+  /* 命中顿帧：砸碎东西的瞬间让 gameplay 停一拍，但镜头/粒子/画面照常推进，看起来像一次冲击停顿。 */
+  if (G.hitStopT > 0) {
+    G.hitStopT = Math.max(0, G.hitStopT - dt);
+    updateCamera(dt);
+    updatePlace(now);
+    if (window.CatChaos) CatChaos.update(dt, now / 1000);
+    if (now - G.hudLast > 85) { G.hudLast = now; renderHud(); updateCrosshair(); drawMiniMap(); }
+    syncEngineView();
+    return;
+  }
   updateMovement(dt);
   for (var rv = 0; rv < VEHICLES.length; rv++) {
     var rvv = VEHICLES[rv];
@@ -12191,7 +12207,7 @@ window.__hg = {
       model: G.model, running: G.running, cat: G.cat, upright: G.upright,
       health: G.health, heat: G.heat, stars: G.stars, drones: G.drones.length,
       mission: currentMission().title, missionProgress: G.missionProgress,
-      fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps, dents: G.dents || 0, upgrades: { speed: upLv('speed'), jump: upLv('jump'), power: upLv('power'), luck: upLv('luck') },
+      fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps, dents: G.dents || 0, hitStop: +(G.hitStopT || 0).toFixed(3), upgrades: { speed: upLv('speed'), jump: upLv('jump'), power: upLv('power'), luck: upLv('luck') },
       frameCount: G.frameCount, engineDraws: G.engineDraws,
       riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, wallMapReady: !!G.wallMap, wallPoints: G.wallMap ? G.wallMap.n : 0, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
       nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
@@ -12210,6 +12226,8 @@ window.__hg = {
   },
   wallCountNear: function (x, y) { var a = nearbyWalls(x, y); return a ? a.length : 0; },
   jump: jump,
+  /* 确定性单步：给测试/自动化用，不依赖 rAF（标签页挂起时 rAF 会降到 1fps）。*/
+  step: function (n, dt) { var t = dt || 1 / 60; for (var i = 0; i < (n || 1); i++) update(t, performance.now()); },
   attack: attack,
   setView: setView,
   teleport: function (x, y, yaw) {
