@@ -3251,7 +3251,7 @@ body.mobile-mode .hg-quit{display:none}
     <div class="hg-cash"><span>小鱼干</span><b id="hgCash">0</b></div>
     <button class="hg-quit" id="hgQuit">退出</button>
   </div>
-  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · 滚轮缩放 · C 回正 · 空格跳 · Shift 冲刺 · J 拆 · T 贴贴 · F 站立</div>
+  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · C 回正 · Shift 冲刺 · 空格跳/空中滑翔 · 贴墙 W 攀爬 · J 拆 · T 贴贴 · F 站立</div>
 </div>
 
 <div id="hgLabels"></div>
@@ -8333,6 +8333,7 @@ window.CAT_LOWPOLY_DATA = {
       if (!this.lowReady) return;
       var spd = Math.abs(o.speed || 0), moving = spd > 0.05;
       var air = !!o.air, sprint = !!o.sprint || spd > 0.85;
+      var glide = !!o.gliding, climb = !!o.climbing;
       var phase = o.gait || 0;
       var t = o.time || 0;
       // 这台模型的设计参数里所有关节都绕本地的 Z 轴旋转；
@@ -8350,7 +8351,15 @@ window.CAT_LOWPOLY_DATA = {
       var amp = moving ? (0.34 + 0.26 * Math.min(1, spd) + (sprint ? 0.14 : 0)) : 0;
       // 快跑换成猫的“奔跑”节奏：前腿一组、后腿一组，中间留出腾空
       var fl, fr, bl, br;
-      if (air) { fl = -0.72; fr = -0.72; bl = 0.68; br = 0.68; }
+      if (glide) {
+        // 滑翔：四爪向两侧摊开像小伞，尾巴翘直保持平衡。
+        fl = 0.95; fr = 0.95; bl = -0.95; br = -0.95;
+      } else if (climb) {
+        // 攀爬：前爪轮流向上抓，后爪蹬墙。
+        fl = 0.85 + Math.sin(phase * 2.6) * 0.42;
+        fr = 0.85 + Math.sin(phase * 2.6 + Math.PI) * 0.42;
+        bl = -0.55; br = -0.55;
+      } else if (air) { fl = -0.72; fr = -0.72; bl = 0.68; br = 0.68; }
       else if (sprint) {
         var g = Math.sin(phase);
         fl = g * amp * 1.1; fr = Math.sin(phase - 0.28) * amp * 0.95;
@@ -8360,7 +8369,15 @@ window.CAT_LOWPOLY_DATA = {
       }
       // 后腿站立：身体绕后髋向后仰，后腿反向伸直，前爪抬在胸前
       var U=1.02;
-      if (upright) {
+      if (glide) {
+        // 滑翔时身体摊平，四爪伸向两侧，尾巴竖起当舵。
+        this.lowTilt.rotation.x=-0.32;
+        pose(this, 'tail', 0.9); pose(this, 'tail2', 0.5);
+      } else if (climb) {
+        // 攀爬：身体贴墙立起，前爪轮流向上抓。
+        this.lowTilt.rotation.x=-U;
+        fl+=U*0.55; fr+=U*0.55;
+      } else if (upright) {
         this.lowTilt.rotation.x=-U;
         bl+=U; br+=U; fl+=U*0.72; fr+=U*0.72;
       } else {
@@ -9105,6 +9122,9 @@ global.CatChaos={init:init,syncItems:syncItems,syncPlatforms:syncPlatforms,syncD
 
 </script>
 <script>
+window.__hgRoofGzip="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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3dJ/Ajx4ZtKi8SoA";
+</script>
+<script>
 /* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
    保留：真实校园 3D 引擎与地图、Vuena/kernelCAD 猫模型、低多边形道具模型。
    重写：输入、角色控制器、相机、碰撞、物理、渲染调度、HUD、关卡、通缉/差事。 */
@@ -9174,6 +9194,8 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, stamina: 100,
+  climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0,
+  roofMap: null,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
@@ -9250,6 +9272,85 @@ function walkablePoint(x, y) {
     if (!L || typeof L.walkable !== 'function') return true;
     return !!L.walkable(x, y);
   } catch (e) { return true; }
+}
+/* 离线从校园 built/fine 的上表面提取的 2m 屋顶高度图。
+   爬墙到顶后猫要站上去，所以必须先知道屋顶高度和范围。 */
+(function loadRoofMap() {
+  try {
+    var b64 = window.__hgRoofGzip;
+    if (!b64 || typeof DecompressionStream === 'undefined') return;
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var stream = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+    new Response(stream).arrayBuffer().then(function (buf) {
+      var dv = new DataView(buf);
+      var w = dv.getUint32(0, true), h = dv.getUint32(4, true);
+      if (buf.byteLength !== 20 + w * h * 2) return;
+      G.roofMap = {
+        w: w, h: h, x0: dv.getFloat32(8, true), y0: dv.getFloat32(12, true), cell: dv.getFloat32(16, true),
+        data: new Int16Array(buf, 20, w * h)
+      };
+    }).catch(function () {});
+  } catch (e) {}
+})();
+function roofAt(x, y) {
+  var R = G.roofMap;
+  if (!R) return null;
+  var gx = Math.floor((x - R.x0) / R.cell), gy = Math.floor((y - R.y0) / R.cell);
+  if (gx < 0 || gy < 0 || gx >= R.w || gy >= R.h) return null;
+  var q = R.data[gy * R.w + gx];
+  return q === -32768 ? null : q / 10;
+}
+function roofAboveGround(x, y, minLift) {
+  var r = roofAt(x, y);
+  if (r === null) return null;
+  if (r < baseHeight(x, y) + (minLift === undefined ? 0.8 : minLift)) return null;
+  return r;
+}
+/* 贴墙时向内找这面墙所属的屋顶高度；只有真的能找到可站屋顶才允许爬。 */
+function climbRoofTop(x, y, nx, ny, z0) {
+  var best = null;
+  for (var d = 0.45; d <= 3.8; d += 0.3) {
+    var r = roofAt(x - nx * d, y - ny * d);
+    if (r !== null && r > z0 + 0.8 && (best === null || r < best)) best = r;
+  }
+  return best;
+}
+function findClimb(x, y, dx, dy) {
+  if (!G.roofMap || G.climbCd > 0 || G.onRoof || G.riding) return null;
+  var len = Math.hypot(dx, dy);
+  if (len < 0.05) return null;
+  dx /= len; dy /= len;
+  var touching = false, wallDist = 0;
+  for (var d = 0.22; d <= 0.80; d += 0.12) {
+    if (!walkablePoint(x + dx * d, y + dy * d)) { touching = true; wallDist = d; break; }
+  }
+  if (!touching) return null;
+  var nx = -dx, ny = -dy;
+  var top = climbRoofTop(x, y, nx, ny, G.z);
+  if (top === null) return null;
+  return { nx: nx, ny: ny, top: top, dist: wallDist };
+}
+function startClimb(w) {
+  if (!w) return;
+  /* 贴到墙面上，别在半空中开始爬。 */
+  var snap = Math.max(0, (w.dist || 0.3) - 0.28);
+  if (snap > 0) {
+    var sx = G.x - w.nx * snap, sy = G.y - w.ny * snap;
+    if (walkablePoint(sx, sy)) { G.x = sx; G.y = sy; }
+  }
+  G.climbing = true; G.climbNx = w.nx; G.climbNy = w.ny; G.climbTop = w.top; G.climbCd = 0;
+  G.grounded = false; G.onRoof = false; G.gliding = false; G.sprinting = false;
+  G.vx = 0; G.vy = 0; G.vz = 0;
+  G.yaw = ((Math.atan2(-w.nx, -w.ny) / RAD) % 360 + 360) % 360;
+}
+function leaveClimb(leap) {
+  if (!G.climbing) return;
+  var nx = G.climbNx, ny = G.climbNy;
+  G.climbing = false; G.climbCd = 0.28; G.climbTop = 0;
+  G.grounded = false;
+  if (leap) { G.vx = nx * 3.1; G.vy = ny * 3.1; G.vz = 3.0; }
+  else { G.vx = nx * 1.2; G.vy = ny * 1.2; G.vz = 0; }
 }
 
 var engineCanvas = null;
@@ -9381,6 +9482,8 @@ function itemBlockAt(x, y, zRef) {
 /* 地面高度：地形 + 可站立的 3D 道具顶面（跳上去不会落进道具内部）。 */
 function groundAt(x, y, zRef) {
   var z = baseHeight(x, y);
+  var roof = roofAt(x, y);
+  if (roof !== null && roof <= zRef + 0.06 && roof > z) z = roof;
   for (var i = 0; i < ITEMS.length; i++) {
     var it = ITEMS[i];
     if (it.broken || !it.solid) continue;
@@ -9469,6 +9572,7 @@ function vehicleBlockAt(x, y, zRef) {
   for (var i = 0; i < VEHICLES.length; i++) {
     var v = VEHICLES[i];
     if (v.hidden || v.broken) continue;
+    if (v.z + 1.45 < zRef) continue; // 猫在屋顶/高处，停下来的是楼下的车
     if (Math.hypot(v.x - x, v.y - y) <= VEHICLE_R + bodyR()) return v;
   }
   return null;
@@ -9476,6 +9580,11 @@ function vehicleBlockAt(x, y, zRef) {
 function canMoveTo(x, y, zRef, dx, dy) {
   if (itemBlockAt(x, y, zRef)) return false;
   if (vehicleBlockAt(x, y, zRef)) return false;
+  if (G.onRoof) {
+    /* 屋顶模式：允许走到没有屋顶的边缘（随后下落）；但不能走进更高的屋顶/墙体。 */
+    var rr = roofAt(x, y);
+    return rr === null || rr <= zRef + 0.42;
+  }
   if (G.grounded && baseHeight(x, y) > zRef + 0.42) return false; // 高台不能凭空走上去，需要跳
   return staticClear(x, y, dx, dy);
 }
@@ -9484,6 +9593,7 @@ function canMoveTo(x, y, zRef, dx, dy) {
    5. 相机
    ============================================================ */
 function isUprightNow() {
+  if (G.climbing) return true;
   if (G.upright === null || G.upright === undefined) return !!(COATS[G.cat] && COATS[G.cat].upright);
   return !!G.upright;
 }
@@ -9621,12 +9731,14 @@ function renderOverlay(viewArg, cycleArg) {
     sun: [0.5, 0.3, 0.8],
     gait: G.gait,
     speed: riding ? 0 : Math.min(1, spd / 4.2),
-    sprint: (riding || !G.sprinting) ? 0 : 1,
-    air: !G.grounded ? (G.vz > 0 ? 1 : -1) : 0,
+    sprint: (riding || G.climbing || G.gliding || !G.sprinting) ? 0 : 1,
+    air: G.climbing ? 0 : (!G.grounded ? (G.vz > 0 ? 1 : -1) : 0),
     tilt: riding ? 0 : (!G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.18 : 0)),
     land: G.landT > 0 ? G.landT / 0.18 : 0,
     attack: !riding && G.attackT > 0,
-    upright: riding ? true : G.upright,
+    upright: (riding || G.climbing) ? true : G.upright,
+    climbing: G.climbing,
+    gliding: G.gliding,
     model: G.model,
     ground: groundAt(G.x, G.y, G.z),
     time: performance.now() / 1000,
@@ -9693,6 +9805,18 @@ function updateMovement(dt) {
   var shifting = !!(keys['shift'] || G.touchSprint);
   var dirX = 0, dirY = 0, targetVx = 0, targetVy = 0, accel = 0;
   var wantSprint = false, boosting = false;
+  var inputX = 0, inputY = 0;
+  if (moving) {
+    var cy0 = G.camYaw * RAD, f0 = rawF / len, r0 = rawR / len;
+    inputX = Math.sin(cy0) * f0 + Math.cos(cy0) * r0;
+    inputY = Math.cos(cy0) * f0 - Math.sin(cy0) * r0;
+    var il = Math.hypot(inputX, inputY) || 1;
+    inputX /= il; inputY /= il;
+  }
+  if (!G.riding) {
+    if (G.climbCd > 0) G.climbCd = Math.max(0, G.climbCd - dt);
+    if (!G.grounded) G.onRoof = false;
+  }
 
   if (G.riding) {
     /* 电动车：W/S 油门与刹车，A/D 转向，Shift 电门加速；不在这里做左右平移。 */
@@ -9729,27 +9853,82 @@ function updateMovement(dt) {
     else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 0.85 * dt);
     veh.battery = G.battery;
     G.stamina = Math.min(100, G.stamina + dt * 10);
+  } else if (G.climbing) {
+    /* 原神式贴墙：W/S 上下，A/D 沿墙横移；到屋顶翻上去，没体力就松爪。 */
+    G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = false; G.sprinting = false; G.onRoof = false;
+    if (rawF > 0.1) { G.z += 1.9 * dt; G.stamina = Math.max(0, G.stamina - dt * 4.6); }
+    else if (rawF < -0.1) { G.z -= 2.4 * dt; G.stamina = Math.max(0, G.stamina - dt * 3.2); }
+    if (Math.abs(rawR) > 0.1) {
+      var tx = -G.climbNy, ty = G.climbNx;
+      var crx = Math.cos(G.camYaw * RAD), cry = -Math.sin(G.camYaw * RAD);
+      var sgn = (tx * crx + ty * cry) * rawR >= 0 ? 1 : -1;
+      var clx = G.x + tx * sgn * 1.15 * dt, cly = G.y + ty * sgn * 1.15 * dt;
+      if (walkablePoint(clx, cly)) { G.x = clx; G.y = cly; G.stamina = Math.max(0, G.stamina - dt * 1.4); }
+    }
+    if (G.z >= G.climbTop - 0.12) {
+      var climbed = false;
+      for (var cd = 0.55; cd <= 1.85; cd += 0.25) {
+        var txo = G.x - G.climbNx * cd, tyo = G.y - G.climbNy * cd;
+        var ro = roofAt(txo, tyo);
+        if (ro !== null && Math.abs(ro - G.climbTop) < 0.9) {
+          G.x = txo; G.y = tyo; G.z = ro; G.climbing = false; G.grounded = true; G.onRoof = true;
+          G.vx = G.vy = G.vz = 0; G.climbCd = 0.25; climbed = true;
+          toast('翻上屋顶');
+          break;
+        }
+      }
+      if (!climbed) G.z = G.climbTop;
+    }
+    if (G.climbing && rawF < -0.1 && G.z <= baseHeight(G.x, G.y) + 0.12) {
+      G.climbing = false; G.grounded = true; G.z = groundAt(G.x, G.y, G.z); G.climbCd = 0.2;
+    }
+    if (G.climbing && G.stamina <= 0) {
+      G.climbing = false; G.climbCd = 0.3; G.grounded = false;
+      toast('体力耗尽，抓不住了');
+    }
+    if (G.jumpBuf > 0) G.jumpBuf = Math.max(0, G.jumpBuf - dt);
+    if (G.landT > 0) G.landT -= dt;
+    if (G.attackT > 0) G.attackT -= dt;
+    if (G.attackCd > 0) G.attackCd -= dt;
+    G.gait += dt * (1.6 + (Math.abs(rawF) > 0.1 ? 2.2 : 0));
+    return;
   } else {
-    /* 冲刺激活时不再要求按 W：猫自己朝镜头前方冲出去，A/D 或拖鼠标转向。 */
-    wantSprint = shifting && !G.sprintLock && G.stamina > 0.5;
+    if (G.grounded) G.gliding = false;
+    /* 原神式冲刺：按住 Shift 沿当前方向跑；没有方向输入时保留旧的鲨式镜头前冲。 */
+    var autoShift = shifting && !moving && !G.gliding;
+    wantSprint = shifting && !G.sprintLock && G.stamina > 0.5 && (moving || autoShift) && !G.gliding;
     if (wantSprint) {
-      if (Math.abs(rawR) > 0.05) G.camYaw = ((G.camYaw + rawR * 118 * dt) % 360 + 360) % 360;
-      G.yaw += angleDiff(G.camYaw, G.yaw) * Math.min(1, dt * 14);
+      var sx, sy;
+      if (moving) {
+        sx = inputX; sy = inputY;
+        G.yaw += angleDiff(Math.atan2(sx, sy) / RAD, G.yaw) * Math.min(1, dt * 13);
+      } else {
+        if (Math.abs(rawR) > 0.05) G.camYaw = ((G.camYaw + rawR * 118 * dt) % 360 + 360) % 360;
+        G.yaw += angleDiff(G.camYaw, G.yaw) * Math.min(1, dt * 14);
+        sx = Math.sin(G.camYaw * RAD); sy = Math.cos(G.camYaw * RAD);
+      }
       G.yaw = ((G.yaw % 360) + 360) % 360;
-      var bcy = G.camYaw * RAD;
-      dirX = Math.sin(bcy); dirY = Math.cos(bcy);
+      dirX = sx; dirY = sy;
       var bsp = 7.2 * effSpeed(c);
       targetVx = dirX * bsp; targetVy = dirY * bsp;
       accel = G.grounded ? 22 : 8;
+      if (moving && G.climbCd <= 0) {
+        var cw = findClimb(G.x, G.y, inputX, inputY);
+        if (cw) { startClimb(cw); return; }
+      }
+    } else if (G.gliding) {
+      var gx, gy;
+      if (moving) { gx = inputX; gy = inputY; }
+      else { gx = Math.sin(G.yaw * RAD); gy = Math.cos(G.yaw * RAD); }
+      G.yaw += angleDiff(Math.atan2(gx, gy) / RAD, G.yaw) * Math.min(1, dt * 2.8);
+      G.yaw = ((G.yaw % 360) + 360) % 360;
+      dirX = gx; dirY = gy;
+      var gsp = 3.2 * effSpeed(c);
+      targetVx = gx * gsp; targetVy = gy * gsp;
+      accel = 5;
     } else {
-      var f = rawF, r = rawR;
       if (moving) {
-        f /= len; r /= len;
-        var cy = G.camYaw * RAD;
-        dirX = Math.sin(cy) * f + Math.cos(cy) * r;
-        dirY = Math.cos(cy) * f - Math.sin(cy) * r;
-        var dl = Math.hypot(dirX, dirY) || 1;
-        dirX /= dl; dirY /= dl;
+        dirX = inputX; dirY = inputY;
         var targetYaw = Math.atan2(dirX, dirY) / RAD;
         G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
         G.yaw = ((G.yaw % 360) + 360) % 360;
@@ -9758,6 +9937,10 @@ function updateMovement(dt) {
       targetVx = moving ? dirX * maxSp * mag : 0;
       targetVy = moving ? dirY * maxSp * mag : 0;
       accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
+      if (moving && G.climbCd <= 0) {
+        var w = findClimb(G.x, G.y, dirX, dirY);
+        if (w) { startClimb(w); return; }
+      }
     }
   }
 
@@ -9768,8 +9951,12 @@ function updateMovement(dt) {
   if (!moving && !G.riding && G.speed < 0.035) { G.vx = 0; G.vy = 0; G.speed = 0; }
   if (!G.riding) {
     var wasSprint = G.sprinting;
-    G.sprinting = wantSprint && G.speed > 1.0;
-    if (G.sprinting) {
+    G.sprinting = wantSprint && G.speed > 1.0 && !G.gliding;
+    if (G.gliding) {
+      G.stamina = Math.max(0, G.stamina - dt * 5.0);
+      G.sprinting = false;
+      if (G.stamina <= 0) G.gliding = false;
+    } else if (G.sprinting) {
       G.stamina = Math.max(0, G.stamina - dt * 24);
       if (G.stamina <= 0) G.sprintLock = true;
     } else {
@@ -9809,11 +9996,16 @@ function updateMovement(dt) {
     }
   }
   if (!G.grounded) {
-    G.vz -= GRAV * dt;
+    if (G.gliding) {
+      /* 滑翔：下降速度收向 -1.15m/s，水平仍由输入控制。 */
+      G.vz += (-1.15 - G.vz) * Math.min(1, dt * 8);
+    } else {
+      G.vz -= GRAV * dt;
+    }
     G.z += G.vz * dt;
     var lg = groundAt(G.x, G.y, G.z);
     if (G.vz <= 0 && G.z <= lg) {
-      G.z = lg; G.vz = 0; G.grounded = true; G.landT = 0.16; G.coyote = COYOTE;
+      G.z = lg; G.vz = 0; G.grounded = true; G.landT = 0.16; G.coyote = COYOTE; G.gliding = false;
       if (!G.riding) meow(0.16);
       if (G.jumpBuf > 0) { G.jumpBuf = 0; doJump(); }
     } else if (G.coyote > 0) {
@@ -9824,6 +10016,11 @@ function updateMovement(dt) {
   if (G.landT > 0) G.landT -= dt;
   if (G.attackT > 0) G.attackT -= dt;
   if (G.attackCd > 0) G.attackCd -= dt;
+  if (!G.riding) {
+    var rr = roofAt(G.x, G.y);
+    G.onRoof = G.grounded && rr !== null && Math.abs(G.z - rr) < 0.7 && rr > baseHeight(G.x, G.y) + 0.7;
+    if (G.onRoof) G.gliding = false;
+  }
 
   G.gait += dt * (2.2 + Math.abs(G.speed) * (G.riding ? 0.6 : 3.0) + (G.sprinting && !G.riding ? 5.0 : 0));
   if (G.riding) updateMotorAudio(G.rideThrottle, G.speed, boosting);
@@ -9841,8 +10038,15 @@ function doJump() {
 }
 function jump() {
   if (!G.running) return;
-  if (G.grounded || G.coyote > 0) doJump();
-  else G.jumpBuf = JUMP_BUF;
+  if (G.climbing) { leaveClimb(true); return; }
+  if (G.gliding) { G.gliding = false; return; }
+  if (G.grounded || G.coyote > 0) { doJump(); return; }
+  /* 空中按跳：像原神的滑翔翼一样打开叶子滑翔。 */
+  if (!G.riding && G.stamina > 0.5 && G.vz <= 0.3 && (G.z - groundAt(G.x, G.y, G.z)) > 0.35) {
+    G.gliding = true; G.vz = Math.min(G.vz, -0.4); G.sprintLock = false;
+    return;
+  }
+  G.jumpBuf = JUMP_BUF;
 }
 function updateAfterMove(dt, now) {
   /* 步行冲刺擦过小件垃圾/道具：也撞碎。骑车时由电动车碰撞规则处理。 */
@@ -10829,7 +11033,7 @@ function renderHud(force) {
     else {
       hint.style.display = '';
       if (G.health <= 0) hint.innerHTML = '<b>被校卫队抓住</b> · 正在送回安全点';
-      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 自动前冲（A/D 或拖视角转向）· C 回正 · 空格跳 · J 拆 · T 贴贴 · F 站立';
+      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/空中滑翔 · 贴墙按 W 攀爬 · J 拆 · T 贴贴 · F 站立';
     }
   }
   updateRidePrompt();
@@ -11384,7 +11588,7 @@ window.__hg = {
       mission: currentMission().title, missionProgress: G.missionProgress,
       fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps,
       frameCount: G.frameCount, engineDraws: G.engineDraws,
-      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
+      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
       nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
       nearRide: (function () { var v = nearestVehicle(6.0); return v ? Math.hypot(v.x - G.x, v.y - G.y) : null; })(),
       engineMs: +G.engineMs.toFixed(2), overlayMs: +G.overlayMs.toFixed(2)
@@ -11393,6 +11597,7 @@ window.__hg = {
   input: function (k, v) { keys[String(k).toLowerCase()] = !!v; },
   sightBlocked: function (x1, y1, x2, y2, z1, z2) { return sightBlocked(x1, y1, x2, y2, z1, z2); },
   walkableAt: function (x, y) { return walkablePoint(x, y); },
+  roofAt: function (x, y) { return roofAt(x, y); },
   jump: jump,
   attack: attack,
   setView: setView,

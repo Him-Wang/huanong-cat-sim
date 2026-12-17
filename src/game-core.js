@@ -67,6 +67,8 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, stamina: 100,
+  climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0,
+  roofMap: null,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
@@ -143,6 +145,85 @@ function walkablePoint(x, y) {
     if (!L || typeof L.walkable !== 'function') return true;
     return !!L.walkable(x, y);
   } catch (e) { return true; }
+}
+/* 离线从校园 built/fine 的上表面提取的 2m 屋顶高度图。
+   爬墙到顶后猫要站上去，所以必须先知道屋顶高度和范围。 */
+(function loadRoofMap() {
+  try {
+    var b64 = window.__hgRoofGzip;
+    if (!b64 || typeof DecompressionStream === 'undefined') return;
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var stream = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+    new Response(stream).arrayBuffer().then(function (buf) {
+      var dv = new DataView(buf);
+      var w = dv.getUint32(0, true), h = dv.getUint32(4, true);
+      if (buf.byteLength !== 20 + w * h * 2) return;
+      G.roofMap = {
+        w: w, h: h, x0: dv.getFloat32(8, true), y0: dv.getFloat32(12, true), cell: dv.getFloat32(16, true),
+        data: new Int16Array(buf, 20, w * h)
+      };
+    }).catch(function () {});
+  } catch (e) {}
+})();
+function roofAt(x, y) {
+  var R = G.roofMap;
+  if (!R) return null;
+  var gx = Math.floor((x - R.x0) / R.cell), gy = Math.floor((y - R.y0) / R.cell);
+  if (gx < 0 || gy < 0 || gx >= R.w || gy >= R.h) return null;
+  var q = R.data[gy * R.w + gx];
+  return q === -32768 ? null : q / 10;
+}
+function roofAboveGround(x, y, minLift) {
+  var r = roofAt(x, y);
+  if (r === null) return null;
+  if (r < baseHeight(x, y) + (minLift === undefined ? 0.8 : minLift)) return null;
+  return r;
+}
+/* 贴墙时向内找这面墙所属的屋顶高度；只有真的能找到可站屋顶才允许爬。 */
+function climbRoofTop(x, y, nx, ny, z0) {
+  var best = null;
+  for (var d = 0.45; d <= 3.8; d += 0.3) {
+    var r = roofAt(x - nx * d, y - ny * d);
+    if (r !== null && r > z0 + 0.8 && (best === null || r < best)) best = r;
+  }
+  return best;
+}
+function findClimb(x, y, dx, dy) {
+  if (!G.roofMap || G.climbCd > 0 || G.onRoof || G.riding) return null;
+  var len = Math.hypot(dx, dy);
+  if (len < 0.05) return null;
+  dx /= len; dy /= len;
+  var touching = false, wallDist = 0;
+  for (var d = 0.22; d <= 0.80; d += 0.12) {
+    if (!walkablePoint(x + dx * d, y + dy * d)) { touching = true; wallDist = d; break; }
+  }
+  if (!touching) return null;
+  var nx = -dx, ny = -dy;
+  var top = climbRoofTop(x, y, nx, ny, G.z);
+  if (top === null) return null;
+  return { nx: nx, ny: ny, top: top, dist: wallDist };
+}
+function startClimb(w) {
+  if (!w) return;
+  /* 贴到墙面上，别在半空中开始爬。 */
+  var snap = Math.max(0, (w.dist || 0.3) - 0.28);
+  if (snap > 0) {
+    var sx = G.x - w.nx * snap, sy = G.y - w.ny * snap;
+    if (walkablePoint(sx, sy)) { G.x = sx; G.y = sy; }
+  }
+  G.climbing = true; G.climbNx = w.nx; G.climbNy = w.ny; G.climbTop = w.top; G.climbCd = 0;
+  G.grounded = false; G.onRoof = false; G.gliding = false; G.sprinting = false;
+  G.vx = 0; G.vy = 0; G.vz = 0;
+  G.yaw = ((Math.atan2(-w.nx, -w.ny) / RAD) % 360 + 360) % 360;
+}
+function leaveClimb(leap) {
+  if (!G.climbing) return;
+  var nx = G.climbNx, ny = G.climbNy;
+  G.climbing = false; G.climbCd = 0.28; G.climbTop = 0;
+  G.grounded = false;
+  if (leap) { G.vx = nx * 3.1; G.vy = ny * 3.1; G.vz = 3.0; }
+  else { G.vx = nx * 1.2; G.vy = ny * 1.2; G.vz = 0; }
 }
 
 var engineCanvas = null;
@@ -274,6 +355,8 @@ function itemBlockAt(x, y, zRef) {
 /* 地面高度：地形 + 可站立的 3D 道具顶面（跳上去不会落进道具内部）。 */
 function groundAt(x, y, zRef) {
   var z = baseHeight(x, y);
+  var roof = roofAt(x, y);
+  if (roof !== null && roof <= zRef + 0.06 && roof > z) z = roof;
   for (var i = 0; i < ITEMS.length; i++) {
     var it = ITEMS[i];
     if (it.broken || !it.solid) continue;
@@ -362,6 +445,7 @@ function vehicleBlockAt(x, y, zRef) {
   for (var i = 0; i < VEHICLES.length; i++) {
     var v = VEHICLES[i];
     if (v.hidden || v.broken) continue;
+    if (v.z + 1.45 < zRef) continue; // 猫在屋顶/高处，停下来的是楼下的车
     if (Math.hypot(v.x - x, v.y - y) <= VEHICLE_R + bodyR()) return v;
   }
   return null;
@@ -369,6 +453,11 @@ function vehicleBlockAt(x, y, zRef) {
 function canMoveTo(x, y, zRef, dx, dy) {
   if (itemBlockAt(x, y, zRef)) return false;
   if (vehicleBlockAt(x, y, zRef)) return false;
+  if (G.onRoof) {
+    /* 屋顶模式：允许走到没有屋顶的边缘（随后下落）；但不能走进更高的屋顶/墙体。 */
+    var rr = roofAt(x, y);
+    return rr === null || rr <= zRef + 0.42;
+  }
   if (G.grounded && baseHeight(x, y) > zRef + 0.42) return false; // 高台不能凭空走上去，需要跳
   return staticClear(x, y, dx, dy);
 }
@@ -377,6 +466,7 @@ function canMoveTo(x, y, zRef, dx, dy) {
    5. 相机
    ============================================================ */
 function isUprightNow() {
+  if (G.climbing) return true;
   if (G.upright === null || G.upright === undefined) return !!(COATS[G.cat] && COATS[G.cat].upright);
   return !!G.upright;
 }
@@ -514,12 +604,14 @@ function renderOverlay(viewArg, cycleArg) {
     sun: [0.5, 0.3, 0.8],
     gait: G.gait,
     speed: riding ? 0 : Math.min(1, spd / 4.2),
-    sprint: (riding || !G.sprinting) ? 0 : 1,
-    air: !G.grounded ? (G.vz > 0 ? 1 : -1) : 0,
+    sprint: (riding || G.climbing || G.gliding || !G.sprinting) ? 0 : 1,
+    air: G.climbing ? 0 : (!G.grounded ? (G.vz > 0 ? 1 : -1) : 0),
     tilt: riding ? 0 : (!G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.18 : 0)),
     land: G.landT > 0 ? G.landT / 0.18 : 0,
     attack: !riding && G.attackT > 0,
-    upright: riding ? true : G.upright,
+    upright: (riding || G.climbing) ? true : G.upright,
+    climbing: G.climbing,
+    gliding: G.gliding,
     model: G.model,
     ground: groundAt(G.x, G.y, G.z),
     time: performance.now() / 1000,
@@ -586,6 +678,18 @@ function updateMovement(dt) {
   var shifting = !!(keys['shift'] || G.touchSprint);
   var dirX = 0, dirY = 0, targetVx = 0, targetVy = 0, accel = 0;
   var wantSprint = false, boosting = false;
+  var inputX = 0, inputY = 0;
+  if (moving) {
+    var cy0 = G.camYaw * RAD, f0 = rawF / len, r0 = rawR / len;
+    inputX = Math.sin(cy0) * f0 + Math.cos(cy0) * r0;
+    inputY = Math.cos(cy0) * f0 - Math.sin(cy0) * r0;
+    var il = Math.hypot(inputX, inputY) || 1;
+    inputX /= il; inputY /= il;
+  }
+  if (!G.riding) {
+    if (G.climbCd > 0) G.climbCd = Math.max(0, G.climbCd - dt);
+    if (!G.grounded) G.onRoof = false;
+  }
 
   if (G.riding) {
     /* 电动车：W/S 油门与刹车，A/D 转向，Shift 电门加速；不在这里做左右平移。 */
@@ -622,27 +726,82 @@ function updateMovement(dt) {
     else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 0.85 * dt);
     veh.battery = G.battery;
     G.stamina = Math.min(100, G.stamina + dt * 10);
+  } else if (G.climbing) {
+    /* 原神式贴墙：W/S 上下，A/D 沿墙横移；到屋顶翻上去，没体力就松爪。 */
+    G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = false; G.sprinting = false; G.onRoof = false;
+    if (rawF > 0.1) { G.z += 1.9 * dt; G.stamina = Math.max(0, G.stamina - dt * 4.6); }
+    else if (rawF < -0.1) { G.z -= 2.4 * dt; G.stamina = Math.max(0, G.stamina - dt * 3.2); }
+    if (Math.abs(rawR) > 0.1) {
+      var tx = -G.climbNy, ty = G.climbNx;
+      var crx = Math.cos(G.camYaw * RAD), cry = -Math.sin(G.camYaw * RAD);
+      var sgn = (tx * crx + ty * cry) * rawR >= 0 ? 1 : -1;
+      var clx = G.x + tx * sgn * 1.15 * dt, cly = G.y + ty * sgn * 1.15 * dt;
+      if (walkablePoint(clx, cly)) { G.x = clx; G.y = cly; G.stamina = Math.max(0, G.stamina - dt * 1.4); }
+    }
+    if (G.z >= G.climbTop - 0.12) {
+      var climbed = false;
+      for (var cd = 0.55; cd <= 1.85; cd += 0.25) {
+        var txo = G.x - G.climbNx * cd, tyo = G.y - G.climbNy * cd;
+        var ro = roofAt(txo, tyo);
+        if (ro !== null && Math.abs(ro - G.climbTop) < 0.9) {
+          G.x = txo; G.y = tyo; G.z = ro; G.climbing = false; G.grounded = true; G.onRoof = true;
+          G.vx = G.vy = G.vz = 0; G.climbCd = 0.25; climbed = true;
+          toast('翻上屋顶');
+          break;
+        }
+      }
+      if (!climbed) G.z = G.climbTop;
+    }
+    if (G.climbing && rawF < -0.1 && G.z <= baseHeight(G.x, G.y) + 0.12) {
+      G.climbing = false; G.grounded = true; G.z = groundAt(G.x, G.y, G.z); G.climbCd = 0.2;
+    }
+    if (G.climbing && G.stamina <= 0) {
+      G.climbing = false; G.climbCd = 0.3; G.grounded = false;
+      toast('体力耗尽，抓不住了');
+    }
+    if (G.jumpBuf > 0) G.jumpBuf = Math.max(0, G.jumpBuf - dt);
+    if (G.landT > 0) G.landT -= dt;
+    if (G.attackT > 0) G.attackT -= dt;
+    if (G.attackCd > 0) G.attackCd -= dt;
+    G.gait += dt * (1.6 + (Math.abs(rawF) > 0.1 ? 2.2 : 0));
+    return;
   } else {
-    /* 冲刺激活时不再要求按 W：猫自己朝镜头前方冲出去，A/D 或拖鼠标转向。 */
-    wantSprint = shifting && !G.sprintLock && G.stamina > 0.5;
+    if (G.grounded) G.gliding = false;
+    /* 原神式冲刺：按住 Shift 沿当前方向跑；没有方向输入时保留旧的鲨式镜头前冲。 */
+    var autoShift = shifting && !moving && !G.gliding;
+    wantSprint = shifting && !G.sprintLock && G.stamina > 0.5 && (moving || autoShift) && !G.gliding;
     if (wantSprint) {
-      if (Math.abs(rawR) > 0.05) G.camYaw = ((G.camYaw + rawR * 118 * dt) % 360 + 360) % 360;
-      G.yaw += angleDiff(G.camYaw, G.yaw) * Math.min(1, dt * 14);
+      var sx, sy;
+      if (moving) {
+        sx = inputX; sy = inputY;
+        G.yaw += angleDiff(Math.atan2(sx, sy) / RAD, G.yaw) * Math.min(1, dt * 13);
+      } else {
+        if (Math.abs(rawR) > 0.05) G.camYaw = ((G.camYaw + rawR * 118 * dt) % 360 + 360) % 360;
+        G.yaw += angleDiff(G.camYaw, G.yaw) * Math.min(1, dt * 14);
+        sx = Math.sin(G.camYaw * RAD); sy = Math.cos(G.camYaw * RAD);
+      }
       G.yaw = ((G.yaw % 360) + 360) % 360;
-      var bcy = G.camYaw * RAD;
-      dirX = Math.sin(bcy); dirY = Math.cos(bcy);
+      dirX = sx; dirY = sy;
       var bsp = 7.2 * effSpeed(c);
       targetVx = dirX * bsp; targetVy = dirY * bsp;
       accel = G.grounded ? 22 : 8;
+      if (moving && G.climbCd <= 0) {
+        var cw = findClimb(G.x, G.y, inputX, inputY);
+        if (cw) { startClimb(cw); return; }
+      }
+    } else if (G.gliding) {
+      var gx, gy;
+      if (moving) { gx = inputX; gy = inputY; }
+      else { gx = Math.sin(G.yaw * RAD); gy = Math.cos(G.yaw * RAD); }
+      G.yaw += angleDiff(Math.atan2(gx, gy) / RAD, G.yaw) * Math.min(1, dt * 2.8);
+      G.yaw = ((G.yaw % 360) + 360) % 360;
+      dirX = gx; dirY = gy;
+      var gsp = 3.2 * effSpeed(c);
+      targetVx = gx * gsp; targetVy = gy * gsp;
+      accel = 5;
     } else {
-      var f = rawF, r = rawR;
       if (moving) {
-        f /= len; r /= len;
-        var cy = G.camYaw * RAD;
-        dirX = Math.sin(cy) * f + Math.cos(cy) * r;
-        dirY = Math.cos(cy) * f - Math.sin(cy) * r;
-        var dl = Math.hypot(dirX, dirY) || 1;
-        dirX /= dl; dirY /= dl;
+        dirX = inputX; dirY = inputY;
         var targetYaw = Math.atan2(dirX, dirY) / RAD;
         G.yaw += angleDiff(targetYaw, G.yaw) * Math.min(1, dt * 13);
         G.yaw = ((G.yaw % 360) + 360) % 360;
@@ -651,6 +810,10 @@ function updateMovement(dt) {
       targetVx = moving ? dirX * maxSp * mag : 0;
       targetVy = moving ? dirY * maxSp * mag : 0;
       accel = moving ? (G.grounded ? 16 : 7) : (G.grounded ? 20 : 5);
+      if (moving && G.climbCd <= 0) {
+        var w = findClimb(G.x, G.y, dirX, dirY);
+        if (w) { startClimb(w); return; }
+      }
     }
   }
 
@@ -661,8 +824,12 @@ function updateMovement(dt) {
   if (!moving && !G.riding && G.speed < 0.035) { G.vx = 0; G.vy = 0; G.speed = 0; }
   if (!G.riding) {
     var wasSprint = G.sprinting;
-    G.sprinting = wantSprint && G.speed > 1.0;
-    if (G.sprinting) {
+    G.sprinting = wantSprint && G.speed > 1.0 && !G.gliding;
+    if (G.gliding) {
+      G.stamina = Math.max(0, G.stamina - dt * 5.0);
+      G.sprinting = false;
+      if (G.stamina <= 0) G.gliding = false;
+    } else if (G.sprinting) {
       G.stamina = Math.max(0, G.stamina - dt * 24);
       if (G.stamina <= 0) G.sprintLock = true;
     } else {
@@ -702,11 +869,16 @@ function updateMovement(dt) {
     }
   }
   if (!G.grounded) {
-    G.vz -= GRAV * dt;
+    if (G.gliding) {
+      /* 滑翔：下降速度收向 -1.15m/s，水平仍由输入控制。 */
+      G.vz += (-1.15 - G.vz) * Math.min(1, dt * 8);
+    } else {
+      G.vz -= GRAV * dt;
+    }
     G.z += G.vz * dt;
     var lg = groundAt(G.x, G.y, G.z);
     if (G.vz <= 0 && G.z <= lg) {
-      G.z = lg; G.vz = 0; G.grounded = true; G.landT = 0.16; G.coyote = COYOTE;
+      G.z = lg; G.vz = 0; G.grounded = true; G.landT = 0.16; G.coyote = COYOTE; G.gliding = false;
       if (!G.riding) meow(0.16);
       if (G.jumpBuf > 0) { G.jumpBuf = 0; doJump(); }
     } else if (G.coyote > 0) {
@@ -717,6 +889,11 @@ function updateMovement(dt) {
   if (G.landT > 0) G.landT -= dt;
   if (G.attackT > 0) G.attackT -= dt;
   if (G.attackCd > 0) G.attackCd -= dt;
+  if (!G.riding) {
+    var rr = roofAt(G.x, G.y);
+    G.onRoof = G.grounded && rr !== null && Math.abs(G.z - rr) < 0.7 && rr > baseHeight(G.x, G.y) + 0.7;
+    if (G.onRoof) G.gliding = false;
+  }
 
   G.gait += dt * (2.2 + Math.abs(G.speed) * (G.riding ? 0.6 : 3.0) + (G.sprinting && !G.riding ? 5.0 : 0));
   if (G.riding) updateMotorAudio(G.rideThrottle, G.speed, boosting);
@@ -734,8 +911,15 @@ function doJump() {
 }
 function jump() {
   if (!G.running) return;
-  if (G.grounded || G.coyote > 0) doJump();
-  else G.jumpBuf = JUMP_BUF;
+  if (G.climbing) { leaveClimb(true); return; }
+  if (G.gliding) { G.gliding = false; return; }
+  if (G.grounded || G.coyote > 0) { doJump(); return; }
+  /* 空中按跳：像原神的滑翔翼一样打开叶子滑翔。 */
+  if (!G.riding && G.stamina > 0.5 && G.vz <= 0.3 && (G.z - groundAt(G.x, G.y, G.z)) > 0.35) {
+    G.gliding = true; G.vz = Math.min(G.vz, -0.4); G.sprintLock = false;
+    return;
+  }
+  G.jumpBuf = JUMP_BUF;
 }
 function updateAfterMove(dt, now) {
   /* 步行冲刺擦过小件垃圾/道具：也撞碎。骑车时由电动车碰撞规则处理。 */
@@ -1722,7 +1906,7 @@ function renderHud(force) {
     else {
       hint.style.display = '';
       if (G.health <= 0) hint.innerHTML = '<b>被校卫队抓住</b> · 正在送回安全点';
-      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 自动前冲（A/D 或拖视角转向）· C 回正 · 空格跳 · J 拆 · T 贴贴 · F 站立';
+      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/空中滑翔 · 贴墙按 W 攀爬 · J 拆 · T 贴贴 · F 站立';
     }
   }
   updateRidePrompt();
@@ -2277,7 +2461,7 @@ window.__hg = {
       mission: currentMission().title, missionProgress: G.missionProgress,
       fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps,
       frameCount: G.frameCount, engineDraws: G.engineDraws,
-      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
+      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
       nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
       nearRide: (function () { var v = nearestVehicle(6.0); return v ? Math.hypot(v.x - G.x, v.y - G.y) : null; })(),
       engineMs: +G.engineMs.toFixed(2), overlayMs: +G.overlayMs.toFixed(2)
@@ -2286,6 +2470,7 @@ window.__hg = {
   input: function (k, v) { keys[String(k).toLowerCase()] = !!v; },
   sightBlocked: function (x1, y1, x2, y2, z1, z2) { return sightBlocked(x1, y1, x2, y2, z1, z2); },
   walkableAt: function (x, y) { return walkablePoint(x, y); },
+  roofAt: function (x, y) { return roofAt(x, y); },
   jump: jump,
   attack: attack,
   setView: setView,

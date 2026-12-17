@@ -312,6 +312,7 @@
       if (!this.lowReady) return;
       var spd = Math.abs(o.speed || 0), moving = spd > 0.05;
       var air = !!o.air, sprint = !!o.sprint || spd > 0.85;
+      var glide = !!o.gliding, climb = !!o.climbing;
       var phase = o.gait || 0;
       var t = o.time || 0;
       // 这台模型的设计参数里所有关节都绕本地的 Z 轴旋转；
@@ -329,7 +330,15 @@
       var amp = moving ? (0.34 + 0.26 * Math.min(1, spd) + (sprint ? 0.14 : 0)) : 0;
       // 快跑换成猫的“奔跑”节奏：前腿一组、后腿一组，中间留出腾空
       var fl, fr, bl, br;
-      if (air) { fl = -0.72; fr = -0.72; bl = 0.68; br = 0.68; }
+      if (glide) {
+        // 滑翔：四爪向两侧摊开像小伞，尾巴翘直保持平衡。
+        fl = 0.95; fr = 0.95; bl = -0.95; br = -0.95;
+      } else if (climb) {
+        // 攀爬：前爪轮流向上抓，后爪蹬墙。
+        fl = 0.85 + Math.sin(phase * 2.6) * 0.42;
+        fr = 0.85 + Math.sin(phase * 2.6 + Math.PI) * 0.42;
+        bl = -0.55; br = -0.55;
+      } else if (air) { fl = -0.72; fr = -0.72; bl = 0.68; br = 0.68; }
       else if (sprint) {
         var g = Math.sin(phase);
         fl = g * amp * 1.1; fr = Math.sin(phase - 0.28) * amp * 0.95;
@@ -339,7 +348,15 @@
       }
       // 后腿站立：身体绕后髋向后仰，后腿反向伸直，前爪抬在胸前
       var U=1.02;
-      if (upright) {
+      if (glide) {
+        // 滑翔时身体摊平，四爪伸向两侧，尾巴竖起当舵。
+        this.lowTilt.rotation.x=-0.32;
+        pose(this, 'tail', 0.9); pose(this, 'tail2', 0.5);
+      } else if (climb) {
+        // 攀爬：身体贴墙立起，前爪轮流向上抓。
+        this.lowTilt.rotation.x=-U;
+        fl+=U*0.55; fr+=U*0.55;
+      } else if (upright) {
         this.lowTilt.rotation.x=-U;
         bl+=U; br+=U; fl+=U*0.72; fr+=U*0.72;
       } else {
