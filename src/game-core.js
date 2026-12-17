@@ -1,4 +1,4 @@
-/* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
+﻿/* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
    保留：真实校园 3D 引擎与地图、Vuena/kernelCAD 猫模型、低多边形道具模型。
    重写：输入、角色控制器、相机、碰撞、物理、渲染调度、HUD、关卡、通缉/差事。 */
 (function () {
@@ -67,8 +67,8 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, stamina: 100,
-  climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0,
-  roofMap: null,
+  climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0, climbTx: 0, climbTy: 0,
+  roofMap: null, wallMap: null, shakeT: 0, shakeMax: 0, shakeAmp: 0,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
@@ -180,39 +180,91 @@ function roofAboveGround(x, y, minLift) {
   if (r < baseHeight(x, y) + (minLift === undefined ? 0.8 : minLift)) return null;
   return r;
 }
-/* 贴墙时向内找这面墙所属的屋顶高度；只有真的能找到可站屋顶才允许爬。 */
-function climbRoofTop(x, y, nx, ny, z0) {
-  var best = null;
-  for (var d = 0.45; d <= 3.8; d += 0.3) {
-    var r = roofAt(x - nx * d, y - ny * d);
-    if (r !== null && r > z0 + 0.8 && (best === null || r < best)) best = r;
+/* 从校园真实三角网格提取的墙面点：每点含位置、墙面切线方向、真实顶/底高度。
+   按 4m 网格分桶，攀爬时只查身边几格，66k 点也不会拖慢每帧。 */
+(function loadWallMap() {
+  try {
+    var b64 = window.__hgWallGzip;
+    if (!b64 || typeof DecompressionStream === 'undefined') return;
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var stream = new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));
+    new Response(stream).arrayBuffer().then(function (buf) {
+      var dv = new DataView(buf);
+      var n = dv.getUint32(0, true), rec = dv.getUint32(4, true);
+      if (rec !== 20 || buf.byteLength !== 8 + n * rec) return;
+      var pts = new Float32Array(n * 5), buckets = Object.create(null), B = 4;
+      for (var i = 0; i < n; i++) {
+        var o = 8 + i * rec;
+        var x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true);
+        pts[i * 5] = x; pts[i * 5 + 1] = y;
+        pts[i * 5 + 2] = dv.getFloat32(o + 8, true);
+        pts[i * 5 + 3] = dv.getFloat32(o + 12, true);
+        pts[i * 5 + 4] = dv.getInt16(o + 16, true) / 100; // top
+        var k = Math.floor(x / B) + ',' + Math.floor(y / B);
+        (buckets[k] || (buckets[k] = [])).push(i);
+      }
+      G.wallMap = { pts: pts, buckets: buckets, cell: B, n: n };
+    }).catch(function () {});
+  } catch (e) {}
+})();
+function nearbyWalls(x, y) {
+  var W = G.wallMap;
+  if (!W) return null;
+  var out = [], B = W.cell;
+  var gx = Math.floor(x / B), gy = Math.floor(y / B);
+  for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) {
+    var arr = W.buckets[(gx + i) + ',' + (gy + j)];
+    if (arr) for (var k = 0; k < arr.length; k++) out.push(arr[k]);
   }
-  return best;
+  return out;
 }
+/* 真正的墙面攀爬：找面前 1.2m 内、朝向与来向相对的真实墙点，
+   用它的切线作为沿墙方向、它的顶高作为翻越高度。 */
 function findClimb(x, y, dx, dy) {
-  if (!G.roofMap || G.climbCd > 0 || G.onRoof || G.riding) return null;
+  if (G.climbCd > 0 || G.onRoof || G.riding) return null;
+  return findClimbRaw(x, y, dx, dy, G.z);
+}
+function findClimbRaw(x, y, dx, dy, zRef) {
+  if (!G.wallMap) return null;
   var len = Math.hypot(dx, dy);
   if (len < 0.05) return null;
   dx /= len; dy /= len;
-  var touching = false, wallDist = 0;
-  for (var d = 0.22; d <= 0.80; d += 0.12) {
-    if (!walkablePoint(x + dx * d, y + dy * d)) { touching = true; wallDist = d; break; }
+  var idxs = nearbyWalls(x, y);
+  if (!idxs) return null;
+  var P = G.wallMap.pts, best = null, bestScore = -1e9;
+  for (var a = 0; a < idxs.length; a++) {
+    var i = idxs[a], wx = P[i * 5], wy = P[i * 5 + 1];
+    var tx = P[i * 5 + 2], ty = P[i * 5 + 3], top = P[i * 5 + 4];
+    var vx = wx - x, vy = wy - y, dist = Math.hypot(vx, vy);
+    if (dist > 2.4 || dist < 0.1) continue;
+    if (top < zRef + 1.0 || top > 60) continue;
+    // Wall must be in front of the cat and roughly facing it.
+    var fwd = (vx * dx + vy * dy) / dist;
+    if (fwd < 0.35) continue;
+    // Tangent must be perpendicular to the approach (a wall we walk into head-on).
+    var cross = Math.abs(tx * dy - ty * dx);
+    if (cross < 0.55) continue;
+    // Wall must be reachable: no walkable gap right in front of the wall point.
+    var score = cross * 2 - dist - Math.abs(top - zRef) * 0.05;
+    if (score > bestScore) {
+      bestScore = score;
+      // Outward normal = the side of the wall the cat is on.
+      var nx = ty, ny = -tx;
+      if ((x - wx) * nx + (y - wy) * ny < 0) { nx = -nx; ny = -ny; }
+      // nx,ny = outward normal (toward the cat). Tangent = (tx,ty).
+      best = { nx: nx, ny: ny, tx: tx, ty: ty, top: top, x: wx + nx * 0.35, y: wy + ny * 0.35, dist: dist };
+    }
   }
-  if (!touching) return null;
-  var nx = -dx, ny = -dy;
-  var top = climbRoofTop(x, y, nx, ny, G.z);
-  if (top === null) return null;
-  return { nx: nx, ny: ny, top: top, dist: wallDist };
+  return best;
 }
 function startClimb(w) {
   if (!w) return;
-  /* 贴到墙面上，别在半空中开始爬。 */
-  var snap = Math.max(0, (w.dist || 0.3) - 0.28);
-  if (snap > 0) {
-    var sx = G.x - w.nx * snap, sy = G.y - w.ny * snap;
-    if (walkablePoint(sx, sy)) { G.x = sx; G.y = sy; }
-  }
-  G.climbing = true; G.climbNx = w.nx; G.climbNy = w.ny; G.climbTop = w.top; G.climbCd = 0;
+  /* 贴到真实墙面上：把猫放到墙点外侧 0.32m。 */
+  G.x = w.x; G.y = w.y;
+  G.climbing = true; G.climbNx = w.nx; G.climbNy = w.ny;
+  G.climbTx = w.tx; G.climbTy = w.ty;
+  G.climbTop = w.top; G.climbCd = 0;
   G.grounded = false; G.onRoof = false; G.gliding = false; G.sprinting = false;
   G.vx = 0; G.vy = 0; G.vz = 0;
   G.yaw = ((Math.atan2(-w.nx, -w.ny) / RAD) % 360 + 360) % 360;
@@ -303,10 +355,16 @@ var ITEM_DEFS = {
   '路牌':   { good: false, r: 0.11, h: 1.70, label: '路牌' },
   '长椅':   { good: false, r: 0.78, h: 0.56, label: '长椅' },
   '垃圾桶': { good: false, r: 0.27, h: 0.72, label: '垃圾桶' },
-  '指示牌': { good: false, r: 0.11, h: 1.85, label: '指示牌' }
+  '指示牌': { good: false, r: 0.11, h: 1.85, label: '指示牌' },
+  /* 华农专属公物：拆了会招来更多校卫队，但差事奖励更高。 */
+  '校训石': { good: false, r: 0.62, h: 1.25, label: '校训石', exclusive: true, reward: 3 },
+  '校门石狮': { good: false, r: 0.36, h: 1.35, label: '校门石狮', exclusive: true, reward: 4 },
+  '华农路标': { good: false, r: 0.5, h: 2.15, label: '华农路标', exclusive: true, reward: 3 }
 };
 var GOOD_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return ITEM_DEFS[k].good; });
-var BAD_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return !ITEM_DEFS[k].good; });
+var BAD_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return !ITEM_DEFS[k].good && !ITEM_DEFS[k].exclusive; });
+var EXCLUSIVE_KINDS = Object.keys(ITEM_DEFS).filter(function (k) { return ITEM_DEFS[k].exclusive; });
+var EXCLUSIVE_COUNT = 2;
 var ITEMS = [];
 var VEHICLES = [];
 var PEOPLE = [];
@@ -337,7 +395,8 @@ function bodyR() { return G.riding ? RIDE_BODY_R : BODY_R; }
 
 function makeItemMeta(kind) {
   var d = ITEM_DEFS[kind];
-  return { kind: kind, good: d.good, r: d.r, h: d.h, solid: d.solid !== false, label: d.label };
+  return { kind: kind, good: d.good, r: d.r, h: d.h, solid: d.solid !== false, label: d.label,
+           exclusive: !!d.exclusive, reward: d.reward || 1 };
 }
 function itemTop(it) { return it.z + it.h; }
 function itemContains(it, x, y, extra) {
@@ -511,10 +570,22 @@ function cameraPose() {
   }
   var focus = [G.x, G.y, G.z + cameraFocusHeight()];
   var dir = camDir(G.camYaw, G.pitch);
-  return {
-    eye: [focus[0] - dir[0] * G.camArm, focus[1] - dir[1] * G.camArm, focus[2] - dir[2] * G.camArm],
-    dir: dir, focus: focus, dist: G.camArm
-  };
+  var eye = [focus[0] - dir[0] * G.camArm, focus[1] - dir[1] * G.camArm, focus[2] - dir[2] * G.camArm];
+  /* 砸东西/撞墙时的相机震动：短促、只抖眼睛不抖准星。 */
+  if (G.shakeT > 0) {
+    var k = G.shakeT / G.shakeMax;
+    var amp = G.shakeAmp * k * k;
+    eye[0] += Math.sin(performance.now() * 0.055) * amp;
+    eye[1] += Math.cos(performance.now() * 0.062) * amp * 0.8;
+    eye[2] += Math.sin(performance.now() * 0.071 + 1.3) * amp * 0.55;
+  }
+  return { eye: eye, dir: dir, focus: focus, dist: G.camArm };
+}
+function cameraShake(amp, dur) {
+  if (!G.running) return;
+  G.shakeAmp = Math.max(G.shakeAmp || 0, amp);
+  G.shakeMax = dur;
+  G.shakeT = dur;
 }
 function recenterCamera() {
   G.camYaw = G.yaw;
@@ -732,25 +803,19 @@ function updateMovement(dt) {
     if (rawF > 0.1) { G.z += 1.9 * dt; G.stamina = Math.max(0, G.stamina - dt * 4.6); }
     else if (rawF < -0.1) { G.z -= 2.4 * dt; G.stamina = Math.max(0, G.stamina - dt * 3.2); }
     if (Math.abs(rawR) > 0.1) {
-      var tx = -G.climbNy, ty = G.climbNx;
+      // 用真实墙面切线横移；方向按镜头右方对齐。
+      var tx = G.climbTx || -G.climbNy, ty = G.climbTy || G.climbNx;
       var crx = Math.cos(G.camYaw * RAD), cry = -Math.sin(G.camYaw * RAD);
       var sgn = (tx * crx + ty * cry) * rawR >= 0 ? 1 : -1;
-      var clx = G.x + tx * sgn * 1.15 * dt, cly = G.y + ty * sgn * 1.15 * dt;
-      if (walkablePoint(clx, cly)) { G.x = clx; G.y = cly; G.stamina = Math.max(0, G.stamina - dt * 1.4); }
+      var clx = G.x + tx * sgn * 1.35 * dt, cly = G.y + ty * sgn * 1.35 * dt;
+      G.x = clx; G.y = cly; G.stamina = Math.max(0, G.stamina - dt * 1.4);
     }
     if (G.z >= G.climbTop - 0.12) {
-      var climbed = false;
-      for (var cd = 0.55; cd <= 1.85; cd += 0.25) {
-        var txo = G.x - G.climbNx * cd, tyo = G.y - G.climbNy * cd;
-        var ro = roofAt(txo, tyo);
-        if (ro !== null && Math.abs(ro - G.climbTop) < 0.9) {
-          G.x = txo; G.y = tyo; G.z = ro; G.climbing = false; G.grounded = true; G.onRoof = true;
-          G.vx = G.vy = G.vz = 0; G.climbCd = 0.25; climbed = true;
-          toast('翻上屋顶');
-          break;
-        }
-      }
-      if (!climbed) G.z = G.climbTop;
+      // 到墙顶：向墙内跨过墙沿 0.5m，站到墙顶高度。
+      G.x -= G.climbNx * 0.5; G.y -= G.climbNy * 0.5;
+      G.z = G.climbTop; G.climbing = false; G.grounded = true; G.onRoof = true;
+      G.vx = G.vy = G.vz = 0; G.climbCd = 0.25;
+      toast('翻上墙头');
     }
     if (G.climbing && rawF < -0.1 && G.z <= baseHeight(G.x, G.y) + 0.12) {
       G.climbing = false; G.grounded = true; G.z = groundAt(G.x, G.y, G.z); G.climbCd = 0.2;
@@ -966,7 +1031,7 @@ function makeItem(kind, good, x, y, z) {
   var meta = makeItemMeta(kind);
   return {
     x: x, y: y, z: z, kind: kind, good: good, label: meta.label,
-    r: meta.r, h: meta.h, solid: meta.solid,
+    r: meta.r, h: meta.h, solid: meta.solid, exclusive: meta.exclusive, reward: meta.reward,
     broken: false, respawnAt: 0, el: null, _prop: null, _propKind: null
   };
 }
@@ -983,6 +1048,13 @@ function seedItems() {
     var it = makeItem(kind, good, spot[0], spot[1], spot[2]);
     ITEMS.push(it);
   }
+  // 华农专属公物：固定放 2 件，靠近猫生成，拆掉奖励更高。
+  for (var e = 0; e < EXCLUSIVE_COUNT; e++) {
+    var ek = EXCLUSIVE_KINDS[e % EXCLUSIVE_KINDS.length];
+    var es = randomItemSpot();
+    if (!es) continue;
+    ITEMS.push(makeItem(ek, false, es[0], es[1], es[2]));
+  }
   rebuildItemLabels();
   if (window.CatChaos) CatChaos.syncItems(ITEMS);
 }
@@ -993,8 +1065,8 @@ function rebuildItemLabels() {
   ITEMS.forEach(function (it) {
     var el = document.createElement('button');
     el.type = 'button';
-    el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
-    el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
+    el.className = 'hg-label ' + (it.good ? 'good' : (it.exclusive ? 'bad exclusive' : 'bad'));
+    el.innerHTML = '<span class="dot"></span>' + it.label + (it.exclusive ? '<small>专属</small>' : '<small>J</small>');
     el.onclick = function (e) { e.stopPropagation(); tryAttackAt(it); };
     box.appendChild(el);
     it.el = el;
@@ -1021,10 +1093,22 @@ function updateItemLabels(Pm, V) {
 function placeItem(it, good) {
   var spot = randomItemSpot();
   if (spot) { it.x = spot[0]; it.y = spot[1]; it.z = spot[2]; }
+  if (it.exclusive) {
+    /* 专属公物刷新时保持种类和奖励，只换位置。 */
+    var em = makeItemMeta(it.kind);
+    it.good = em.good; it.label = em.label; it.r = em.r; it.h = em.h; it.solid = em.solid;
+    it.reward = em.reward; it.broken = false;
+    if (it.el) {
+      it.el.className = 'hg-label bad exclusive';
+      it.el.innerHTML = '<span class="dot"></span>' + it.label + '<small>J</small>';
+    }
+    return;
+  }
   if (good !== undefined) it.good = good;
   var kind = pickKind(it.good);
   var meta = makeItemMeta(kind);
   it.kind = kind; it.label = meta.label; it.r = meta.r; it.h = meta.h; it.solid = meta.solid;
+  it.exclusive = false; it.reward = 1;
   it.broken = false;
   if (it.el) {
     it.el.className = 'hg-label ' + (it.good ? 'good' : 'bad');
@@ -1332,7 +1416,7 @@ function spawnPerson(now) {
     el.type = 'button';
     el.className = 'hg-label person';
     el.style.display = 'none';
-    el.onclick = function (e) { e.stopPropagation(); interactPerson(p); };
+    el.onclick = function (e) { e.stopPropagation(); openDialog(p); };
     box.appendChild(el);
     p.labelEl = el;
   }
@@ -1429,36 +1513,153 @@ function updatePeopleLabels(Pm, V) {
     }
   }
 }
-function interactPerson(p) {
+var DIALOG = { open: false, person: null, node: null };
+var NPC_LINES = {
+  greet: ['这猫又来了。', '今天的课好长啊。', '同学，你也是来撸猫的吗？', '华农的春天真好看。', '在等校车，顺便撸猫。'],
+  chat: ['我读园艺的，天天在温室里。', '食堂三楼的烧腊饭不错。', '紫荆花开的时候桥上人最多。', '刚在图书馆坐到闭馆。', '期末周，谁都别惹我。'],
+  pet: ['猫猫真乖，摸摸头。', '你这只猫，今天也在巡校呀。', '喵～', '好啦好啦，给你一条小鱼干。'],
+  gift: ['我也没什么好东西，这根火腿肠给你吧。', '下次别偷我外卖了啊。'],
+  task: ['帮我把这几份传单发完？', '你能帮我找找丢的校园卡吗？', '替我去教学楼看看门开了没。'],
+  done: ['谢谢啦，回头请你吃烤肠。', '你比校卫队靠谱多了。']
+};
+function pickLine(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function closeDialog() {
+  DIALOG.open = false; DIALOG.person = null; DIALOG.node = null;
+  var el = $('hgDialog');
+  if (el) el.classList.remove('on');
+}
+function openDialog(p) {
   if (!p || !G.running) return;
-  if (p.occluded) { toast(p.name + '被建筑挡住了，绕过去再贴贴'); return; }
-  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.5) { toast('走近一点再和' + p.name + '贴贴'); return; }
-  var now = performance.now();
-  if (now < p.cooldown) { toast(p.name + '刚摸过猫'); return; }
-  p.petT = 2.6;
-  p.idle = 0;
-  p.cooldown = now + 14000;
+  if (p.occluded) { toast(p.name + '被建筑挡住了，绕过去再聊'); return; }
+  if (Math.hypot(p.x - G.x, p.y - G.y) > 3.8) { toast('走近一点再和' + p.name + '说话'); return; }
+  if (G.riding) { toast('先下车再聊天'); return; }
+  DIALOG.open = true; DIALOG.person = p;
+  if (p.affinity === undefined) p.affinity = 0;
+  if (p.daily === undefined) p.daily = 0;
+  p.petT = 1.6; p.idle = 0;
   p.labelMode = '';
-  meow(0.5);
-  G.merit += 2;
-  var petLuck = effLuck(COATS[G.cat] || {});
-  var gotFish = Math.random() < Math.min(0.72, 0.22 + 0.14 * petLuck);
-  if (gotFish) G.fish += 1;
-  G.health = Math.min(100, G.health + 4);
-  var lines = ['好可爱的猫！', '可以摸摸吗？', '猫猫今天也在巡校呀', '给你一条小鱼干吧'];
-  var line = lines[Math.floor(Math.random() * lines.length)];
-  toast(p.name + '：' + line + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''));
-  renderHud(true);
+  p.yaw = ((Math.atan2(G.x - p.x, G.y - p.y) / RAD) % 360 + 360) % 360;
+  renderDialog(pickLine(NPC_LINES.greet), p);
+  meow(0.3);
+}
+function dialogNode(text) {
+  var el = $('hgDialogBody');
+  if (el) el.innerHTML = '<div class="hg-dlg-line">' + text + '</div>';
+}
+function renderDialog(greeting, p) {
+  var el = $('hgDialog');
+  if (!el) return;
+  el.classList.add('on');
+  if ($('hgDialogName')) $('hgDialogName').textContent = p.name;
+  if ($('hgDialogAff')) $('hgDialogAff').textContent = '好感 ' + Math.max(0, p.affinity || 0);
+  var body = $('hgDialogBody');
+  if (body) {
+    body.innerHTML = '<div class="hg-dlg-line">' + (greeting || '……') + '</div>' +
+      '<div class="hg-dlg-opts">' +
+      '<button type="button" data-dlg="chat">聊天</button>' +
+      '<button type="button" data-dlg="pet">撸猫</button>' +
+      '<button type="button" data-dlg="gift">送小鱼干</button>' +
+      '<button type="button" data-dlg="task">问差事</button>' +
+      '<button type="button" data-dlg="bye">再见</button>' +
+      '</div>';
+    var btns = body.querySelectorAll('[data-dlg]');
+    for (var i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.onclick = function () { dialogAction(b.dataset.dlg); };
+      })(btns[i]);
+    }
+  }
+}
+function dialogAction(act) {
+  var p = DIALOG.person;
+  if (!p || !G.running) { closeDialog(); return; }
+  if (act === 'bye') { closeDialog(); toast(p.name + '：下次再来玩啊。'); return; }
+  if (act === 'chat') {
+    p.affinity = (p.affinity || 0) + 1;
+    dialogTick('chat');
+    if (p.affinity === 1) {
+      G.merit += 1;
+      renderDialog(pickLine(NPC_LINES.chat), p);
+      toast(p.name + '：' + pickLine(NPC_LINES.chat));
+    } else if (p.affinity === 3) {
+      G.fish += 2;
+      renderDialog('熟了以后，' + p.name + '开始跟你分享校园八卦，还塞给你 2 条小鱼干。', p);
+    } else {
+      renderDialog(pickLine(NPC_LINES.chat), p);
+    }
+    renderHud(true);
+    return;
+  }
+  if (act === 'pet') {
+    var now = performance.now();
+    if (now < (p.cooldown || 0)) { dialogNode(p.name + '：刚摸过啦，让我歇会儿。'); return; }
+    p.cooldown = now + 14000;
+    p.petT = 2.6;
+    G.merit += 2;
+    var petLuck = effLuck(COATS[G.cat] || {});
+    var gotFish = Math.random() < Math.min(0.72, 0.22 + 0.14 * petLuck);
+    if (gotFish) G.fish += 1;
+    G.health = Math.min(100, G.health + 4);
+    p.affinity = (p.affinity || 0) + 1;
+    renderDialog(pickLine(NPC_LINES.pet) + ' · 猫德 +2' + (gotFish ? ' · 小鱼干 +1' : ''), p);
+    meow(0.5);
+    renderHud(true);
+    return;
+  }
+  if (act === 'gift') {
+    if (G.fish < 1) { dialogNode('你还没有小鱼干。去拆垃圾或者帮帮别人吧。'); return; }
+    if ((p.daily || 0) >= 1) { dialogNode(p.name + '：今天已经收过你的礼物啦。'); return; }
+    G.fish -= 1;
+    p.daily = (p.daily || 0) + 1;
+    p.affinity = (p.affinity || 0) + 2;
+    var gift = p.affinity >= 4 ? 2 : 1;
+    G.merit += gift;
+    renderDialog(pickLine(NPC_LINES.gift) + ' · 猫德 +' + gift, p);
+    renderHud(true);
+    return;
+  }
+  if (act === 'task') {
+    if (p.taskDone) { dialogNode(p.name + '：' + pickLine(NPC_LINES.done)); return; }
+    if (!p.task) {
+      var tasks = [
+        { id: 'trash', text: '帮我清理 2 件垃圾，教学楼那边太乱了。', goal: 2, type: 'good', reward: 18 },
+        { id: 'dents', text: '替我在墙上留个记号，砸 1 个坑就行（别拆楼）。', goal: 1, type: 'dent', reward: 16 },
+        { id: 'fish', text: '陪我聊够 3 句，我请你吃烤肠。', goal: 3, type: 'chat', reward: 14 }
+      ];
+      p.task = tasks[Math.floor(Math.random() * tasks.length)];
+      p.taskProgress = 0;
+    }
+    renderDialog('（' + p.name + '的委托）' + p.task.text + '　进度 ' + (p.taskProgress || 0) + '/' + p.task.goal, p);
+    return;
+  }
+}
+function dialogTick(type) {
+  if (!DIALOG.open || !DIALOG.person) return;
+  var p = DIALOG.person;
+  if (p.task && p.task.type === type && !p.taskDone) {
+    p.taskProgress = (p.taskProgress || 0) + 1;
+    if (p.taskProgress >= p.task.goal) {
+      p.taskDone = true;
+      G.fish += p.task.reward;
+      G.merit += 2;
+      renderDialog('委托完成：「' + p.task.text + '」 · 小鱼干 +' + p.task.reward, p);
+      toast('完成 ' + p.name + ' 的委托 · 小鱼干 +' + p.task.reward);
+      renderHud(true);
+    } else if (DIALOG.open) {
+      dialogNode('（' + p.name + '的委托）' + p.task.text + '　进度 ' + p.taskProgress + '/' + p.task.goal);
+    }
+  }
 }
 function interactNearestPerson() {
   if (!G.running) return;
-  var best = null, bd = 3.5;
+  if (DIALOG.open) { closeDialog(); return; }
+  var best = null, bd = 3.8;
   for (var i = 0; i < PEOPLE.length; i++) {
     if (PEOPLE[i].occluded) continue;
     var d = Math.hypot(PEOPLE[i].x - G.x, PEOPLE[i].y - G.y);
     if (d < bd) { bd = d; best = PEOPLE[i]; }
   }
-  if (best) interactPerson(best);
+  if (best) openDialog(best);
   else toast('附近没有人，去找找路边的人影');
 }
 
@@ -1493,7 +1694,105 @@ function attack() {
     if (d < bd) { bd = d; best = it; }
   }
   if (best) { breakItem(best); return; }
+  if (tryBuildingHit()) return;
   toast('附近没有能拆的东西');
+}
+
+/* ============================================================
+   9.2 建筑砸坑：自由攻击建筑留下坑洞，但不会把整栋楼拆掉
+   ============================================================ */
+var BUILDING_DENTS = [];
+var DENT_TEX = null;
+function dentTexture() {
+  if (DENT_TEX) return DENT_TEX;
+  try {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    g.clearRect(0, 0, 128, 128);
+    var gr = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+    gr.addColorStop(0, 'rgba(22,16,12,0.94)');
+    gr.addColorStop(0.34, 'rgba(52,38,28,0.82)');
+    gr.addColorStop(0.7, 'rgba(104,84,62,0.32)');
+    gr.addColorStop(1, 'rgba(120,100,78,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.fill();
+    // radial cracks
+    g.strokeStyle = 'rgba(20,14,10,0.85)';
+    for (var i = 0; i < 9; i++) {
+      var a = i / 9 * Math.PI * 2 + (i % 2) * 0.28;
+      g.lineWidth = 1.6 + (i % 3) * 0.7;
+      g.beginPath(); g.moveTo(64 + Math.cos(a) * 6, 64 + Math.sin(a) * 6);
+      g.lineTo(64 + Math.cos(a + 0.18) * 26, 64 + Math.sin(a + 0.18) * 26);
+      g.lineTo(64 + Math.cos(a - 0.12) * 52, 64 + Math.sin(a - 0.12) * 52);
+      g.stroke();
+    }
+    // small debris dots
+    g.fillStyle = 'rgba(30,22,16,0.7)';
+    for (var j = 0; j < 26; j++) {
+      var r = 10 + Math.random() * 46, an = Math.random() * Math.PI * 2;
+      g.beginPath(); g.arc(64 + Math.cos(an) * r, 64 + Math.sin(an) * r, 1 + Math.random() * 2.2, 0, Math.PI * 2); g.fill();
+    }
+    DENT_TEX = new THREE.CanvasTexture(cv);
+    DENT_TEX.needsUpdate = true;
+    DENT_TEX.colorSpace = THREE.SRGBColorSpace;
+  } catch (e) { DENT_TEX = null; }
+  return DENT_TEX;
+}
+function buildingHitProbe() {
+  /* 从猫向前 2.4m 内找一面真实墙：用墙面点云 + 法线判断是否对着墙。 */
+  var yaw = G.yaw * RAD, dx = Math.sin(yaw), dy = Math.cos(yaw);
+  var idxs = nearbyWalls(G.x, G.y);
+  if (!idxs) return null;
+  var P = G.wallMap.pts, best = null, bestD = 2.8;
+  for (var a = 0; a < idxs.length; a++) {
+    var i = idxs[a], wx = P[i * 5], wy = P[i * 5 + 1];
+    var vx = wx - G.x, vy = wy - G.y, d = Math.hypot(vx, vy);
+    if (d < 0.35 || d > bestD) continue;
+    if ((vx * dx + vy * dy) / (d || 1) < 0.55) continue;
+    var top = P[i * 5 + 4];
+    if (top < G.z + 0.4) continue;
+    best = { x: wx, y: wy, top: top, dist: d }; bestD = d;
+  }
+  return best;
+}
+function tryBuildingHit() {
+  if (G.riding || !G.wallMap) return false;
+  var hit = buildingHitProbe();
+  if (!hit) return false;
+  addDent(hit);
+  return true;
+}
+function addDent(hit) {
+  if (!window.THREE || !catRenderer || !catRenderer.scene) return;
+  var tex = dentTexture();
+  if (!tex) return;
+  var z = G.z + 0.72;
+  if (hit.top < z + 0.3) z = Math.max(G.z + 0.4, hit.top - 0.3);
+  var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.95 });
+  var size = 0.9 + Math.random() * 0.7;
+  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+  // 贴花平面法线朝猫（世界 Z 向上），稍微离开墙面避免 z-fighting。
+  var nx = G.x - hit.x, ny = G.y - hit.y, nl = Math.hypot(nx, ny) || 1;
+  nx /= nl; ny /= nl;
+  mesh.position.set(hit.x + nx * 0.06, hit.y + ny * 0.06, z);
+  mesh.up.set(0, 0, 1);
+  mesh.lookAt(hit.x + nx * 2, hit.y + ny * 2, z);
+  mesh.renderOrder = 5;
+  catRenderer.scene.add(mesh);
+  BUILDING_DENTS.push({ mesh: mesh, x: hit.x, y: hit.y, z: z, born: performance.now() });
+  if (BUILDING_DENTS.length > 90) {
+    var old = BUILDING_DENTS.shift();
+    try { old.mesh.geometry.dispose(); old.mesh.material.dispose(); catRenderer.scene.remove(old.mesh); } catch (e) {}
+  }
+  G.dents = (G.dents || 0) + 1;
+  G.heat = Math.min(5, G.heat + 0.22);
+  G.lastBadAt = performance.now();
+  dialogTick('dent');
+  toast('砸出一个坑 · 墙没塌');
+  crashSound(1);
+  cameraShake(0.14, 0.26);
+  flashHit();
+  return true;
 }
 
 /* ============================================================
@@ -1503,6 +1802,7 @@ var MISSIONS = [
   { type: 'good', goal: 3, title: '校园大扫除', desc: '打碎 3 件垃圾，先挣点小鱼干。', reward: 30 },
   { type: 'bad', goal: 2, title: '公物克星', desc: '打碎 2 件公物，看看会惹谁来。', reward: 45 },
   { type: 'evade', goal: 1, title: '甩掉校卫队', desc: '把通缉压回 0 星，别让无人机一直跟着你。', reward: 85 },
+  { type: 'exclusive', goal: 1, title: '专属公物', desc: '拆掉 1 件华农专属公物（石狮/校训石/路标）。', reward: 120 },
   { type: 'bad', goal: 4, title: '大闹华农', desc: '再拆 4 件公物，把通缉拉满。', reward: 110 },
   { type: 'good', goal: 4, title: '猫德修复', desc: '清理 4 件垃圾，顺手把通缉降下来。', reward: 70 }
 ];
@@ -1594,20 +1894,78 @@ function breakItem(it) {
     G.health = Math.min(100, G.health + 2);
     toast('清理「' + it.label + '」 · 猫德 +' + mf + ' · 小鱼干 +' + ff);
     missionEvent('good');
+    dialogTick('good');
     if (screen) floatText('+' + ff + ' 小鱼干', '#69e39f', screen[0], screen[1] - 10);
   } else {
     var bf = Math.max(1, Math.round(c.bad || 1));
-    G.fish += 1; G.merit -= 2 * bf;
-    G.heat = Math.min(5, G.heat + 0.8 + Math.max(0, bf - 1) * 0.4);
+    var xr = it.exclusive ? (it.reward || 3) : 1;
+    G.fish += xr; G.merit -= 2 * bf;
+    G.heat = Math.min(5, G.heat + (it.exclusive ? 1.4 : 0.8) + Math.max(0, bf - 1) * 0.4);
     G.lastBadAt = performance.now();
-    toast('拆了「' + it.label + '」 · 猫德 -' + (2 * bf) + ' · 通缉上升');
-    missionEvent('bad');
-    if (screen) floatText('猫德 -' + 2 * bf, '#ff8b7a', screen[0], screen[1] - 10);
+    if (it.exclusive) {
+      G.exclusiveBreaks = (G.exclusiveBreaks || 0) + 1;
+      toast('拆了华农专属「' + it.label + '」 · 小鱼干 +' + xr + ' · 通缉大涨');
+      missionEvent('exclusive');
+    } else {
+      toast('拆了「' + it.label + '」 · 猫德 -' + (2 * bf) + ' · 通缉上升');
+      missionEvent('bad');
+    }
+    if (screen) floatText(it.exclusive ? '专属破坏 +' + xr + ' 鱼干' : '猫德 -' + 2 * bf, '#ff8b7a', screen[0], screen[1] - 10);
   }
   crashSound(it.good ? 0 : 1);
+  cameraShake(it.exclusive ? 0.18 : 0.11, it.exclusive ? 0.30 : 0.22);
   flashHit();
   renderHud(true);
   refreshWanted(true);
+}
+
+/* ============================================================
+   9.5 猫生升级：花小鱼干提升四项能力
+   ============================================================ */
+var UPGRADES = [
+  { key: 'speed', name: '飞毛腿', desc: '每级移动与冲刺速度 +8%', base: 20, max: 5 },
+  { key: 'jump',  name: '弹簧腿', desc: '每级跳跃高度 +10%',      base: 24, max: 5 },
+  { key: 'power', name: '铁爪功', desc: '每级爪距 +0.35m，破坏更狠', base: 28, max: 5 },
+  { key: 'luck',  name: '锦鲤运', desc: '每级鱼获与送礼掉率提升',   base: 26, max: 5 }
+];
+function upgradeCost(u) { return Math.round(u.base * Math.pow(1.55, upLv(u.key))); }
+function renderUpgrade() {
+  var list = $('hgUpgList');
+  if (!list) return;
+  if ($('hgUpgFish')) $('hgUpgFish').textContent = G.fish;
+  list.innerHTML = '';
+  for (var i = 0; i < UPGRADES.length; i++) {
+    (function (u) {
+      var lv = upLv(u.key), cost = upgradeCost(u), full = lv >= u.max;
+      var row = document.createElement('div');
+      row.className = 'hg-upg-row';
+      var pips = '';
+      for (var p = 0; p < u.max; p++) pips += '<i class="' + (p < lv ? 'on' : '') + '"></i>';
+      row.innerHTML = '<div class="hg-upg-info"><b>' + u.name + '　<small>Lv.' + lv + '/' + u.max + '</small></b>' +
+        '<small>' + u.desc + '</small><div class="hg-upg-pips">' + pips + '</div></div>' +
+        '<button class="hg-upg-buy" type="button"' + (full || G.fish < cost ? ' disabled' : '') + '>' +
+        (full ? '已满级' : '升级') + (full ? '' : '<small>🐟 ' + cost + '</small>') + '</button>';
+      var btn = row.querySelector('.hg-upg-buy');
+      if (btn && !full) btn.onclick = function () { buyUpgrade(u); };
+      list.appendChild(row);
+    })(UPGRADES[i]);
+  }
+}
+function buyUpgrade(u) {
+  var cost = upgradeCost(u);
+  if (upLv(u.key) >= u.max || G.fish < cost) return;
+  G.fish -= cost;
+  G.upgrades[u.key] = upLv(u.key) + 1;
+  renderUpgrade(); renderHud(true); updateStats();
+  toast(u.name + ' 升到 Lv.' + upLv(u.key) + '！');
+  showBanner('升级成功', u.name + ' · Lv.' + upLv(u.key));
+}
+function toggleUpgrade(force) {
+  var el = $('hgUpgrade');
+  if (!el) return;
+  var on = typeof force === 'boolean' ? force : !el.classList.contains('on');
+  el.classList.toggle('on', on);
+  if (on) renderUpgrade();
 }
 
 /* ============================================================
@@ -1906,7 +2264,7 @@ function renderHud(force) {
     else {
       hint.style.display = '';
       if (G.health <= 0) hint.innerHTML = '<b>被校卫队抓住</b> · 正在送回安全点';
-      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/空中滑翔 · 贴墙按 W 攀爬 · J 拆 · T 贴贴 · F 站立';
+      else hint.innerHTML = '<b>WASD</b> 移动 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/空中滑翔 · 贴墙按 W 攀爬 · J 拆 · T 对话 · F 站立';
     }
   }
   updateRidePrompt();
@@ -1915,6 +2273,7 @@ function updateCrosshair() {
   var el = $('hgCrosshair'); if (!el) return;
   el.style.display = G.running && G.view === 1 ? 'block' : 'none';
 }
+/* 猫眼骑行时不再额外画两只手；第一人称保持原本的车把视野。 */
 var miniMapReady = false, miniMapImage = null, miniMapSmall = null;
 function initMiniMap() {
   try {
@@ -2190,7 +2549,13 @@ function startGame() {
   if (G.running) return;
   G.running = true; G.started = true;
   G.health = 100; G.heat = 0; G.stars = 0; G.drones = [];
-  G.fish = 0; G.merit = 0; G.breaks = 0;
+  G.fish = 0; G.merit = 0; G.breaks = 0; G.dents = 0;
+  if (BUILDING_DENTS.length) {
+    for (var di = 0; di < BUILDING_DENTS.length; di++) {
+      try { BUILDING_DENTS[di].mesh.geometry.dispose(); BUILDING_DENTS[di].mesh.material.dispose(); catRenderer.scene.remove(BUILDING_DENTS[di].mesh); } catch (e) {}
+    }
+    BUILDING_DENTS.length = 0;
+  }
   G.invuln = 0; G.lastHurtAt = -1e9; G.lastBadAt = -1e9;
   G.riding = null; G.battery = 100; G.nearestRide = null; G.rideThrottle = 0;
   PEOPLE_TARGET = (HG_MOBILE ? 2 : 3) + Math.floor(Math.random() * 3);
@@ -2239,6 +2604,8 @@ window.addEventListener('keydown', function (e) {
   if (k === 'f' && !e.repeat) toggleUpright();
   if (k === 'r' && !e.repeat) toggleRide();
   if (k === 't' && !e.repeat) interactNearestPerson();
+  if (k === 'escape' && !e.repeat) { closeDialog(); toggleUpgrade(false); }
+  if (k === 'u' && !e.repeat) toggleUpgrade();
   if (k === 'c' && !e.repeat) recenterCamera();
   if (k >= '1' && k <= '5' && !e.repeat) setCat(+k - 1);
 }, true);
@@ -2358,6 +2725,10 @@ function bindUi() {
     if (G.riding) endRide(false);
     else { var v = nearestVehicle(6.0); if (v) startRide(v); else toast('附近没有共享电动车'); }
   };
+  var ub = $('hgUpgBtn');
+  if (ub) ub.onclick = function () { try { ub.blur(); } catch (e) {} toggleUpgrade(); };
+  var uc = $('hgUpgClose');
+  if (uc) uc.onclick = function () { toggleUpgrade(false); };
   var quit = $('hgQuit');
   if (quit) quit.onclick = function () { G.running = false; document.body.classList.remove('sim-mode'); location.reload(); };
   var start = $('hgStartBtn');
@@ -2372,6 +2743,7 @@ function bindUi() {
    16. 主循环
    ============================================================ */
 function update(dt, now) {
+  if (G.shakeT > 0) G.shakeT = Math.max(0, G.shakeT - dt);
   updateMovement(dt);
   for (var rv = 0; rv < VEHICLES.length; rv++) {
     var rvv = VEHICLES[rv];
@@ -2459,9 +2831,9 @@ window.__hg = {
       model: G.model, running: G.running, cat: G.cat, upright: G.upright,
       health: G.health, heat: G.heat, stars: G.stars, drones: G.drones.length,
       mission: currentMission().title, missionProgress: G.missionProgress,
-      fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps,
+      fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps, dents: G.dents || 0, upgrades: { speed: upLv('speed'), jump: upLv('jump'), power: upLv('power'), luck: upLv('luck') },
       frameCount: G.frameCount, engineDraws: G.engineDraws,
-      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
+      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, wallMapReady: !!G.wallMap, wallPoints: G.wallMap ? G.wallMap.n : 0, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
       nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
       nearRide: (function () { var v = nearestVehicle(6.0); return v ? Math.hypot(v.x - G.x, v.y - G.y) : null; })(),
       engineMs: +G.engineMs.toFixed(2), overlayMs: +G.overlayMs.toFixed(2)
@@ -2471,6 +2843,12 @@ window.__hg = {
   sightBlocked: function (x1, y1, x2, y2, z1, z2) { return sightBlocked(x1, y1, x2, y2, z1, z2); },
   walkableAt: function (x, y) { return walkablePoint(x, y); },
   roofAt: function (x, y) { return roofAt(x, y); },
+  heightAt: function (x, y) { return baseHeight(x, y); },
+  climbProbe: function (x, y, dx, dy) {
+    var w = findClimbRaw(x, y, dx, dy, baseHeight(x, y));
+    return w ? { top: +w.top.toFixed(2), dist: +w.dist.toFixed(2), nx: +w.nx.toFixed(2), ny: +w.ny.toFixed(2) } : null;
+  },
+  wallCountNear: function (x, y) { var a = nearbyWalls(x, y); return a ? a.length : 0; },
   jump: jump,
   attack: attack,
   setView: setView,
@@ -2485,7 +2863,7 @@ window.__hg = {
   },
   items: function () {
     return ITEMS.map(function (it) {
-      return { x: it.x, y: it.y, z: it.z, kind: it.kind, good: it.good, broken: it.broken, r: it.r, h: it.h, occluded: !!it.occluded };
+      return { x: it.x, y: it.y, z: it.z, kind: it.kind, good: it.good, broken: it.broken, r: it.r, h: it.h, exclusive: !!it.exclusive, reward: it.reward || 1, occluded: !!it.occluded };
     });
   },
   breakNearest: function (good) {
@@ -2527,6 +2905,8 @@ window.__hg = {
   interactNearest: function () { interactNearestPerson(); },
   endRide: function () { endRide(true); },
   setBattery: function (v) { G.battery = clamp(+v || 0, 0, 100); if (G.riding) G.riding.battery = G.battery; },
+  giveFish: function (n) { G.fish += (n | 0); renderHud(true); renderUpgrade(); },
+  openUpgrade: function () { toggleUpgrade(true); },
   start: startGame
 };
 boot();

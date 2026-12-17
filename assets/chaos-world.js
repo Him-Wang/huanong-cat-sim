@@ -5,7 +5,7 @@ var T=global.THREE;
 if(!T)return;
 var state={
   scene:null, root:null, propRoot:null, fxRoot:null, droneRoot:null, platformRoot:null,
-  templates:{}, frags:[], drones:[], beams:[], ground:null, time:0, items:[], platforms:[]
+  templates:{}, frags:[], dusts:[], rings:[], drones:[], beams:[], ground:null, time:0, items:[], platforms:[]
 };
 var VC=new T.MeshStandardMaterial({vertexColors:true, roughness:0.82, metalness:0.05, flatShading:true});
 var VC2=new T.MeshStandardMaterial({vertexColors:true, roughness:0.42, metalness:0.35, flatShading:true});
@@ -126,12 +126,30 @@ function buildProp(kind){
   }else if(kind==='指示牌'){
     bCyl(B,.045,.06,1.75,0x808a96,0,0,0,8); bBox(B,.8,.04,.5,0x2d5c92,0,0,1.4); bBox(B,.52,.012,.08,0xe5eef7,0,0,1.6);
     bBox(B,.64,.012,.05,0xc9d8e8,0,0,1.47); bBox(B,.38,.012,.05,0xc9d8e8,0,0,1.35);
+  }else if(kind==='校训石'){
+    // 华农校园里那种刻字景观石：灰色石体 + 红色刻字牌。
+    bSph(B,.62,0x8d8b84,0,0,.36,1.25,.72,.86); bSph(B,.34,0x9c9a92,.34,.12,.62,.8,.7,.55);
+    bBox(B,.72,.06,.28,0x23201c,0,-.42,.46); bBox(B,.6,.012,.09,0xb6382c,0,-.47,.5);
+    bBox(B,.44,.012,.06,0xb6382c,0,-.47,.36);
+  }else if(kind==='校门石狮'){
+    // 牌坊前的石狮子（简化版）：底座 + 蹲坐狮身 + 头。
+    bBox(B,.62,.5,.22,0x8e8b83,0,0,0); bBox(B,.5,.4,.1,0x9a978e,0,0,.2);
+    bSph(B,.27,0xa6a39a,0,.02,.46,1,.95,1.25);
+    bSph(B,.22,0xb0ada3,0,.12,.88,1,1,1);
+    bSph(B,.1,0xb6b3a9,.14,.06,1.06,.8,.8,1); bSph(B,.1,0xb6b3a9,-.14,.06,1.06,.8,.8,1);
+    bBox(B,.34,.1,.3,0xa09d94,0,-.2,.32);
+  }else if(kind==='华农路标'){
+    // 华农校道路口那种白底绿字指示牌。
+    bCyl(B,.05,.065,2.1,0x8f99a5,0,0,0,8);
+    bBox(B,.94,.05,.3,0xf2f4ee,0,0,1.72); bBox(B,.82,.012,.06,0x1c6b45,0,-.03,1.82);
+    bBox(B,.6,.012,.06,0x1c6b45,0,-.03,1.7); bBox(B,.4,.012,.06,0x1c6b45,0,-.03,1.58);
+    bBox(B,.94,.05,.24,0xf2f4ee,0,.28,1.36); bBox(B,.6,.012,.05,0x1c6b45,0,.25,1.4);
   }
   if(!B.p.length){bBox(B,.4,.3,.35,0x888888,0,0,0);}
   return B.mesh();
 }
-var PROP_H={'垃圾袋':.65,'纸箱':.5,'奶茶杯':.34,'枯树枝':.25,'旧报纸':.18,'塑料瓶':.36,'落叶堆':.18,'花盆':.85,'路灯':2.45,'共享单车':1.1,'共享电动车':1.12,'路牌':1.75,'长椅':.95,'垃圾桶':.74,'指示牌':1.92};
-var PROP_COL={'垃圾袋':[0x223328,0x2f4a35,0x8e8f82],'纸箱':[0x9a7447,0xc3a271,0x6d522f],'奶茶杯':[0xf0e3c8,0xd95454,0x9a6a42],'枯树枝':[0x6a4a2e,0x5d4129,0x795535],'旧报纸':[0xe8e3d2,0xbcb49e,0x716c62],'塑料瓶':[0x8fd3e8,0x58b7dc,0xe7e7e4],'落叶堆':[0xb96624,0xd79a3a,0x5c3d22],'花盆':[0xb64b36,0x3c954f,0x4b3324],'路灯':[0x3f4752,0xffe4a1,0x2c323a],'共享单车':[0xdba51a,0x171a1d,0x23262a],'共享电动车':[0x1fb5c8,0x0d7280,0xf4fbfb],'路牌':[0x267253,0xe6efe8,0x8f99a5],'长椅':[0x9d6d3e,0x343a42,0xb9814e],'垃圾桶':[0x2f6443,0x3a7a52,0xe7e7e2],'指示牌':[0x2d5c92,0xe5eef7,0x808a96]};
+var PROP_H={'垃圾袋':.65,'纸箱':.5,'奶茶杯':.34,'枯树枝':.25,'旧报纸':.18,'塑料瓶':.36,'落叶堆':.18,'花盆':.85,'路灯':2.45,'共享单车':1.1,'共享电动车':1.12,'路牌':1.75,'长椅':.95,'垃圾桶':.74,'指示牌':1.92,'校训石':1.25,'校门石狮':1.35,'华农路标':2.15};
+var PROP_COL={'垃圾袋':[0x223328,0x2f4a35,0x8e8f82],'纸箱':[0x9a7447,0xc3a271,0x6d522f],'奶茶杯':[0xf0e3c8,0xd95454,0x9a6a42],'枯树枝':[0x6a4a2e,0x5d4129,0x795535],'旧报纸':[0xe8e3d2,0xbcb49e,0x716c62],'塑料瓶':[0x8fd3e8,0x58b7dc,0xe7e7e4],'落叶堆':[0xb96624,0xd79a3a,0x5c3d22],'花盆':[0xb64b36,0x3c954f,0x4b3324],'路灯':[0x3f4752,0xffe4a1,0x2c323a],'共享单车':[0xdba51a,0x171a1d,0x23262a],'共享电动车':[0x1fb5c8,0x0d7280,0xf4fbfb],'路牌':[0x267253,0xe6efe8,0x8f99a5],'长椅':[0x9d6d3e,0x343a42,0xb9814e],'垃圾桶':[0x2f6443,0x3a7a52,0xe7e7e2],'指示牌':[0x2d5c92,0xe5eef7,0x808a96],'校训石':[0x8d8b84,0xb6382c,0x23201c],'校门石狮':[0xa6a39a,0x8e8b83,0xb6b3a9],'华农路标':[0xf2f4ee,0x1c6b45,0x8f99a5]};
 
 /* ---------- platforms ---------- */
 function buildPlatform(kind){
@@ -246,14 +264,34 @@ function beam(from,to){
 }
 function fragmentBurst(it){
   var cols=PROP_COL[it.kind]||[0x888888,0x555555],p=it.z+.42;
-  for(var k=0;k<12;k++){
-    var geo=new T.BoxGeometry(.07+Math.random()*.13,.07+Math.random()*.11,.05+Math.random()*.1);
+  var big=!!it.exclusive;
+  var n=big?26:18;
+  for(var k=0;k<n;k++){
+    var s=big?(0.08+Math.random()*.20):(0.06+Math.random()*.13);
+    var geo=new T.BoxGeometry(s,s*(0.6+Math.random()*0.7),s*(0.5+Math.random()*0.6));
     var m=new T.Mesh(geo,new T.MeshStandardMaterial({color:cols[k%cols.length],roughness:.85,flatShading:true}));
-    m.position.set(it.x+(Math.random()-.5)*.35,it.y+(Math.random()-.5)*.35,p+(Math.random()-.5)*.5);
+    var a=Math.random()*6.283, sp=big?2.0+Math.random()*4.2:1.6+Math.random()*3.2;
+    m.position.set(it.x+Math.cos(a)*.25,it.y+Math.sin(a)*.25,p+(Math.random()-.5)*.55);
     m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
     state.fxRoot.add(m);
-    state.frags.push({m:m,vx:(Math.random()-.5)*3.2,vy:(Math.random()-.5)*3.2,vz:1.3+Math.random()*3.0,rx:(Math.random()-.5)*8,ry:(Math.random()-.5)*8,life:1.8,base:it.z});
+    state.frags.push({m:m,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,vz:1.5+Math.random()*(big?4.6:3.6),
+      rx:(Math.random()-.5)*11,ry:(Math.random()-.5)*11,life:2.0+Math.random()*0.7,base:it.z,big:big});
   }
+  // 灰尘烟团：轻、飘、会膨胀变淡。
+  for(var d=0;d<(big?9:6);d++){
+    var dm=new T.Mesh(new T.SphereGeometry(.16+Math.random()*.12,6,5),
+      new T.MeshBasicMaterial({color:0xcfc4ae,transparent:true,opacity:.34,depthWrite:false}));
+    dm.position.set(it.x+(Math.random()-.5)*.5,it.y+(Math.random()-.5)*.5,p+(Math.random()-.5)*.3);
+    state.fxRoot.add(dm);
+    state.dusts.push({m:dm,life:.55+Math.random()*.35,max:.9,
+      vx:(Math.random()-.5)*1.5,vy:(Math.random()-.5)*1.5,vz:.5+Math.random()*.9,grow:1.6+Math.random()*1.4});
+  }
+  // 冲击环：地面上一圈快速扩散的环。
+  var ring=new T.Mesh(new T.RingGeometry(.18,.26,20),
+    new T.MeshBasicMaterial({color:0xf1e5cb,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false}));
+  ring.rotation.x=-Math.PI/2; ring.position.set(it.x,it.y,it.z+.06);
+  state.fxRoot.add(ring);
+  state.rings.push({m:ring,life:.34,max:.34,scale:big?9:6});
 }
 function breakItem(it){
   if(!it)return;
@@ -270,6 +308,24 @@ function update(dt,time){
     var gz=state.ground(f.m.position.x,f.m.position.y);
     if(f.m.position.z<gz+.06){f.m.position.z=gz+.06;f.vz=Math.abs(f.vz)*.28;f.vx*=.7;f.vy*=.7;f.rx*=.5;f.ry*=.5;}
     if(f.life<=0){state.fxRoot.remove(f.m);f.m.geometry.dispose();f.m.material.dispose();state.frags.splice(i,1);}
+  }
+  // dust
+  for(var di=state.dusts.length-1;di>=0;di--){
+    var du=state.dusts[di];du.life-=dt;
+    du.m.position.x+=du.vx*dt;du.m.position.y+=du.vy*dt;du.m.position.z+=du.vz*dt;
+    du.vz*=(1-dt*1.4);du.vx*=(1-dt*1.2);du.vy*=(1-dt*1.2);
+    var gs=1+du.grow*(1-du.life/du.max);
+    du.m.scale.setScalar(gs);
+    du.m.material.opacity=.34*Math.max(0,du.life/du.max);
+    if(du.life<=0){state.fxRoot.remove(du.m);du.m.geometry.dispose();du.m.material.dispose();state.dusts.splice(di,1);}
+  }
+  // rings
+  for(var ri=state.rings.length-1;ri>=0;ri--){
+    var rg=state.rings[ri];rg.life-=dt;
+    var k=1-rg.life/rg.max;
+    rg.m.scale.setScalar(1+k*rg.scale);
+    rg.m.material.opacity=.55*(1-k);
+    if(rg.life<=0){state.fxRoot.remove(rg.m);rg.m.geometry.dispose();rg.m.material.dispose();state.rings.splice(ri,1);}
   }
   for(var b=state.beams.length-1;b>=0;b--){var bm=state.beams[b];bm.life-=dt;if(bm.life<=0){state.fxRoot.remove(bm.m);bm.m.geometry.dispose();bm.m.material.dispose();state.beams.splice(b,1)}}
 }

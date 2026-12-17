@@ -1,4 +1,4 @@
-/* 华农猫模拟器 v2 — 重写后的全屏游戏层 */
+﻿/* 华农猫模拟器 v2 — 重写后的全屏游戏层 */
 :root{
   --hg-bg:#070a0f; --hg-panel:rgba(8,12,18,.86); --hg-line:rgba(255,255,255,.13);
   --hg-txt:#f5f2e9; --hg-muted:rgba(245,242,233,.58); --hg-gold:#ffd34e;
@@ -488,3 +488,54 @@ body.mobile-mode #hgJoy{display:block}
 body.mobile-mode .hg-hint{display:none}
 body.mobile-mode #hgRidePrompt.on{display:none}
 body.mobile-mode .hg-quit{display:none}
+
+/* ---------- 猫生升级面板 ---------- */
+.hg-upg-btn{border:1px solid rgba(242,236,222,.22); background:rgba(28,74,53,.82); color:var(--hg-paper);
+  border-radius:3px; padding:6px 12px; margin-left:8px; cursor:pointer; font:600 12px/1.2 inherit; letter-spacing:.06em}
+.hg-upg-btn small{opacity:.6; font-size:9px; margin-left:4px}
+.hg-upg-btn:hover{background:var(--hg-coral); border-color:var(--hg-coral)}
+.hg-upgrade{position:fixed; left:50%; top:50%; transform:translate(-50%,-48%); z-index:60;
+  width:min(520px,92vw); background:var(--hg-paper); color:var(--hg-ink); border:2px solid var(--hg-ink);
+  box-shadow:12px 12px 0 rgba(15,36,27,.28); padding:22px 24px 24px; display:none; font-family:inherit}
+.hg-upgrade.on{display:block; animation:upgIn .18s ease-out}
+@keyframes upgIn{from{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-48%)}}
+.hg-upg-head{display:flex; align-items:baseline; gap:14px; border-bottom:2px solid var(--hg-ink); padding-bottom:12px}
+.hg-upg-head b{font:800 27px/1 "Noto Serif SC","Songti SC",serif; letter-spacing:.04em}
+.hg-upg-head span{margin-left:auto; font:600 14px/1 inherit; color:var(--hg-forest)}
+.hg-upg-head span i{font-style:normal; font-weight:800; color:var(--hg-coral); font-size:19px}
+.hg-upg-head button{margin-left:6px; border:0; background:transparent; color:var(--hg-ink); font-size:24px; cursor:pointer; line-height:1}
+.hg-upg-head button:hover{color:var(--hg-coral)}
+.hg-upg-sub{font-size:12px; color:rgba(15,36,27,.62); margin:10px 0 16px}
+.hg-upg-list{display:grid; gap:10px}
+.hg-upg-row{display:flex; align-items:center; gap:12px; padding:11px 12px; border:1px solid rgba(15,36,27,.18); background:rgba(28,74,53,.06)}
+.hg-upg-info{flex:1; min-width:0}
+.hg-upg-info b{font:800 15px/1.2 inherit; display:block}
+.hg-upg-info small{display:block; font-size:10px; color:rgba(15,36,27,.6); margin-top:3px}
+.hg-upg-pips{display:flex; gap:3px; margin-top:6px}
+.hg-upg-pips i{width:14px; height:5px; background:rgba(15,36,27,.16)}
+.hg-upg-pips i.on{background:var(--hg-forest)}
+.hg-upg-buy{border:0; background:var(--hg-ink); color:var(--hg-paper); border-radius:2px; padding:9px 12px;
+  cursor:pointer; font:700 12px/1 inherit; white-space:nowrap; min-width:96px}
+.hg-upg-buy:hover:not(:disabled){background:var(--hg-coral)}
+.hg-upg-buy:disabled{opacity:.35; cursor:not-allowed}
+.hg-upg-buy small{display:block; font-size:9px; opacity:.7; margin-top:3px; font-weight:500}
+body.mobile-mode .hg-upg-btn{display:inline-block}
+
+/* ---------- 路人对白面板 ---------- */
+.hg-dialog{position:fixed; left:50%; bottom:96px; transform:translate(-50%,8px); z-index:58;
+  width:min(560px,92vw); background:var(--hg-paper); color:var(--hg-ink); border:2px solid var(--hg-ink);
+  box-shadow:10px 10px 0 rgba(15,36,27,.26); padding:16px 18px 18px; display:none}
+.hg-dialog.on{display:block; animation:dlgIn .16s ease-out}
+@keyframes dlgIn{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,8px)}}
+.hg-dlg-head{display:flex; align-items:baseline; gap:12px; border-bottom:2px solid var(--hg-ink); padding-bottom:9px}
+.hg-dlg-head b{font:800 22px/1 "Noto Serif SC","Songti SC",serif; letter-spacing:.03em}
+.hg-dlg-head span{margin-left:auto; font:600 12px/1 inherit; color:var(--hg-forest)}
+.hg-dlg-body{padding-top:12px}
+.hg-dlg-line{font-size:14px; line-height:1.7; min-height:2.4em}
+.hg-dlg-opts{display:flex; flex-wrap:wrap; gap:7px; margin-top:12px}
+.hg-dlg-opts button{border:1px solid rgba(15,36,27,.3); background:transparent; color:var(--hg-ink);
+  padding:8px 12px; font:600 12px/1 inherit; cursor:pointer; border-radius:2px}
+.hg-dlg-opts button:hover{background:var(--hg-ink); color:var(--hg-paper)}
+.hg-dlg-opts button:last-child{border-color:var(--hg-coral); color:var(--hg-coral)}
+.hg-dlg-opts button:last-child:hover{background:var(--hg-coral); color:var(--hg-paper)}
+body.mobile-mode .hg-dialog{bottom:150px}

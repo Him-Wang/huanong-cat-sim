@@ -26,3 +26,11 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+/cats-test.html
+/climb-diag.html
+/climb-v2-test.html
+/dent-test.html
+/dialog-test.html
+/paws-test.html
+/upgrade-test.html
+/final-test.html

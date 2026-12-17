@@ -1,4 +1,4 @@
-<canvas id="catLayer"></canvas>
+﻿<canvas id="catLayer"></canvas>
 <div id="catShadow"></div>
 <div id="hgHitFlash"></div>
 <div id="hgWantedFlash"></div>
@@ -11,7 +11,7 @@
     <div class="hg-panel hg-status">
       <div class="hg-avatar">猫</div>
       <div class="hg-status-main">
-        <div class="hg-name-line"><b id="hgCatName">白胖橘座</b><span id="hgPlace">华农牌坊</span></div>
+        <div class="hg-name-line"><b id="hgCatName">zt家的蓝猫</b><span id="hgPlace">华农牌坊</span></div>
         <div class="hg-metrics">
           <span>猫德<b id="hgMerit">0</b></span>
           <span>拆家<b id="hgBreaks">0</b></span>
@@ -33,9 +33,10 @@
       <span class="wn" id="hgWantedN"></span>
     </div>
     <div class="hg-cash"><span>小鱼干</span><b id="hgCash">0</b></div>
+    <button class="hg-upg-btn" id="hgUpgBtn" type="button">升级 <small>U</small></button>
     <button class="hg-quit" id="hgQuit">退出</button>
   </div>
-  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · C 回正 · Shift 冲刺 · 空格跳/空中滑翔 · 贴墙 W 攀爬 · J 拆 · T 贴贴 · F 站立</div>
+  <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · C 回正 · Shift 冲刺 · 空格跳/滑翔 · 贴墙 W 攀爬 · J 拆 · T 对话 · F 站立 · U 升级</div>
 </div>
 
 <div id="hgLabels"></div>
@@ -69,6 +70,17 @@
   <button class="hg-ability attack" data-act="attackBtn"><span>拆</span><small>J</small></button>
 </div>
 
+<div id="hgUpgrade" class="hg-upgrade">
+  <div class="hg-upg-head"><b>猫生升级</b><span>小鱼干 <i id="hgUpgFish">0</i></span><button id="hgUpgClose" type="button">×</button></div>
+  <div class="hg-upg-sub">拆垃圾、拆公物、做差事赚小鱼干，提升四项能力。</div>
+  <div id="hgUpgList" class="hg-upg-list"></div>
+</div>
+
+<div id="hgDialog" class="hg-dialog">
+  <div class="hg-dlg-head"><b id="hgDialogName">路人</b><span id="hgDialogAff">好感 0</span></div>
+  <div id="hgDialogBody" class="hg-dlg-body"></div>
+</div>
+
 <div id="hgToast"></div>
 <div id="hgBanner"><div class="k">差事</div><div class="t" id="hgBannerTitle"></div><div class="d" id="hgBannerDesc"></div></div>
 
@@ -90,7 +102,7 @@
         <div class="hg-stage-top"><span>当前猫</span><span id="hgStageIndex">01 / 05</span></div>
         <canvas id="hgHeroCat"></canvas>
         <div class="hg-stage-info">
-          <div class="hg-stage-name"><b id="hgStageName">白胖橘座</b><span id="hgStageDesc">慢吞吞，但一爪顶俩</span></div>
+          <div class="hg-stage-name"><b id="hgStageName">zt家的蓝猫</b><span id="hgStageDesc">zt 家的蓝猫，圆滚滚一只</span></div>
           <div class="hg-stats" id="hgStats"></div>
         </div>
       </section>

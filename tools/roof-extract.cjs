@@ -52,7 +52,7 @@ function process(id) {
       const bz = oz + uz * dv.getInt16(off + 18, true);
       const cx = ox + ux * dv.getInt16(off + 28, true);
       const cy = oy + uy * dv.getInt16(off + 30, true);
-      const cz = oz + uz * dv.getInt16(off + 34, true);
+      const cz = oz + uz * dv.getInt16(off + 32, true);
       triCount++;
       // projected XY normal; positive = upward-facing roof/terrace surface.
       const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);

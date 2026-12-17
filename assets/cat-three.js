@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
  * 华农猫模拟器 · Three.js 骨骼动画猫渲染器
  * 模型：Vuena - Cute Pets & Wildlife (CC0)，12 段动画。
  * 与旧 Cat3D.CatRenderer 保持同一 draw(o) 接口，可直接替换。
@@ -30,19 +30,19 @@
     [0.687, 0.144, 0.195]    // nose
   ];
   var LOW_PALETTES = [
-    { fur: [0.88, 0.86, 0.81], cream: [0.98, 0.96, 0.91], eye: [0.10, 0.29, 0.82], pink: [0.78, 0.33, 0.38], eyeScale: 1.0 },
+    { fur: [0.44, 0.47, 0.51], cream: [0.62, 0.65, 0.69], eye: [0.78, 0.52, 0.16], pink: [0.78, 0.33, 0.38], eyeScale: 1.0 },
     { fur: [0.22, 0.17, 0.12], cream: [0.70, 0.66, 0.60], eye: [0.64, 0.50, 0.10], pink: [0.73, 0.31, 0.33], eyeScale: 1.12 },
     { fur: [0.92, 0.91, 0.88], cream: [0.99, 0.98, 0.95], eye: [0.08, 0.26, 0.78], pink: [0.82, 0.42, 0.46], eyeScale: 0.48 },
-    { fur: [0.88, 0.86, 0.81], cream: [0.98, 0.96, 0.91], eye: [0.60, 0.44, 0.08], pink: [0.75, 0.32, 0.36], eyeScale: 1.0,
+    { fur: [0.95, 0.68, 0.33], cream: [0.98, 0.93, 0.80], eye: [0.22, 0.62, 0.20], pink: [0.86, 0.44, 0.42], eyeScale: 1.05,
       partFur: {
-        body: [0.88, 0.86, 0.81], head: [0.62, 0.25, 0.06], 'left-ear': [0.62, 0.25, 0.06], 'right-ear': [0.035, 0.035, 0.04],
-        tail: [0.035, 0.035, 0.04], 'tail-tip': [0.86, 0.52, 0.22],
-        'front-left-thigh': [0.62, 0.25, 0.06], 'front-left-shin': [0.62, 0.25, 0.06],
-        'front-right-thigh': [0.88, 0.86, 0.81], 'front-right-shin': [0.88, 0.86, 0.81],
-        'back-left-thigh': [0.035, 0.035, 0.04], 'back-left-shin': [0.035, 0.035, 0.04],
-        'back-right-thigh': [0.62, 0.25, 0.06], 'back-right-shin': [0.62, 0.25, 0.06]
+        body: [0.95, 0.68, 0.33], head: [0.95, 0.68, 0.33], 'left-ear': [0.95, 0.68, 0.33], 'right-ear': [0.95, 0.68, 0.33],
+        tail: [0.95, 0.68, 0.33], 'tail-tip': [0.95, 0.68, 0.33],
+        'front-left-thigh': [0.95, 0.68, 0.33], 'front-left-shin': [0.48, 0.38, 0.30],
+        'front-right-thigh': [0.95, 0.68, 0.33], 'front-right-shin': [0.48, 0.38, 0.30],
+        'back-left-thigh': [0.95, 0.68, 0.33], 'back-left-shin': [0.48, 0.38, 0.30],
+        'back-right-thigh': [0.95, 0.68, 0.33], 'back-right-shin': [0.48, 0.38, 0.30]
       } },
-    { fur: [0.694, 0.254, 0.042], cream: [0.922, 0.839, 0.716], eye: [0.254, 0.638, 0.042], pink: [0.687, 0.144, 0.195], eyeScale: 0.72 }
+    { fur: [0.97, 0.97, 0.96], cream: [1.0, 1.0, 0.99], eye: [0.06, 0.06, 0.06], pink: [0.92, 0.92, 0.91], eyeScale: 0.78 }
   ];
 
   function loadTextures() {
@@ -115,6 +115,7 @@
       this.lowMeshes = [];
       this.lowPivots = {};
       this.lowEyes = [];
+      this.lowOutline = [];
       this._lowCoat = -1;
 
       var renderer = new THREE.WebGLRenderer({
@@ -164,7 +165,10 @@
       loadLowPoly().then(function (gltf) {
         if (self.disposed) return;
         self._initLow(gltf);
-      }).catch(function (err) { console.error('lowpoly cat load failed', err); });
+      }).catch(function (err) {
+      try { global.__catLowErr = String(err && (err.stack || err.message || err)); } catch (e) {}
+      console.error('lowpoly cat load failed', err);
+    });
       Promise.all([loadModel(), loadTextures()]).then(function (r) {
         if (self.disposed) return;
         self._init(r[0], r[1]);
@@ -266,11 +270,33 @@
             mat.roughness = 0.86;
             mat.color.setRGB(1, 1, 1);
             o.material = mat;
-            self.lowMeshes.push({ color: col, base: base, part: part });
+            self.lowMeshes.push({ color: col, base: base, part: part, mesh: o });
           } catch (e) {}
           if (o.name === 'left-eye' || o.name === 'right-eye') self.lowEyes.push(o);
         }
       });
+      // 第 5 只「转世虚拟猫」用的直立猫人：粗黑描边（反壳）。
+      var outlineMat = new THREE.MeshLambertMaterial({ color: 0x111111, side: THREE.BackSide });
+      outlineMat.onBeforeCompile = function (shader) {
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n  transformed += normalize(objectNormal) * 14.0;'
+        );
+      };
+      outlineMat.customProgramCacheKey = function () { return 'cat-outline-v2'; };
+      for (var oi = 0; oi < this.lowMeshes.length; oi++) {
+        var srcMesh = this.lowMeshes[oi].mesh;
+        if (!srcMesh || !srcMesh.parent) continue;
+        if (srcMesh.name === 'left-eye' || srcMesh.name === 'right-eye') continue;
+        var om = new THREE.Mesh(srcMesh.geometry, outlineMat);
+        om.position.copy(srcMesh.position);
+        om.quaternion.copy(srcMesh.quaternion);
+        om.scale.copy(srcMesh.scale);
+        om.visible = false;
+        om.name = 'outline';
+        srcMesh.parent.add(om);
+        this.lowOutline.push(om);
+      }
       var wanted = {
         neck: 'pivot:neck', tail: 'pivot:tail-sweep', tail2: 'pivot:tail-curl',
         earL: 'pivot:left-ear-turn', earR: 'pivot:right-ear-turn',
@@ -306,6 +332,8 @@
         col.needsUpdate = true;
       }
       for (var e = 0; e < this.lowEyes.length; e++) this.lowEyes[e].scale.y = pal.eyeScale || 1;
+      // 只有第 5 只「转世虚拟猫」显示粗黑描边。
+      for (var oi = 0; oi < this.lowOutline.length; oi++) this.lowOutline[oi].visible = (i === 4);
     }
 
     _animateLow(o) {
@@ -469,7 +497,7 @@
       this.tilt.rotation.x = (o.tilt || 0) + (o.sprint ? -0.055 : 0);
       // 接触阴影由 2D 层（#catShadow）画，Three 层不再重复画
       var sc = 1.0;
-      if (ci === 0) sc = 1.04;       // 白胖橘座
+      if (ci === 0) sc = 1.04;       // zt家的蓝猫
       else if (ci === 3) sc = 0.97;  // 三花
       if (useLow) {
         this.lowPivot.scale.set(sc, sc, sc);

@@ -25,6 +25,7 @@ const scripts = [
   'assets/chaos-world.js',
   'assets/scau-models.js',
   'assets/roof-map.js',
+  'assets/wall-map.js',
   'src/game-core.js'
 ];
 

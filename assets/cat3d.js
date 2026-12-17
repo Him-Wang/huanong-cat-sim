@@ -19,9 +19,9 @@
 
   // ---------- 5 只猫：外观 + 属性（0~5 用于展示） ----------
   const COATS=[
-    {name:'白胖橘座',body:[0.94,0.92,0.88],chubby:1.06,upright:false,squint:0.55,texRepeat:1.6,
-     marks:{headTop:[0.10,0.09,0.08]},
-     desc:'慢吞吞，但一爪顶俩', speed:0.82, jump:0.90, power:1.25, luck:1.00, good:1, bad:1, scale:1.02,
+    {name:'zt家的蓝猫',body:[0.46,0.49,0.54],chubby:1.10,upright:false,squint:0.55,texRepeat:1.6,
+     marks:{headTop:[0.32,0.35,0.39]},
+     desc:'zt 家的蓝猫，圆滚滚一只', speed:0.82, jump:0.90, power:1.25, luck:1.00, good:1, bad:1, scale:1.02,
      stats:{速度:2,弹跳:2,破坏:5,好运:3}},
     {name:'震惊虎斑',body:[0.66,0.50,0.33],chubby:0.94,upright:false,squint:0.0,wideEye:true,texRepeat:2.0,
      marks:{tabby:[0.30,0.21,0.13]},
@@ -31,13 +31,13 @@
      marks:{},
      desc:'看得透，捡得也多', speed:0.95, jump:1.00, power:0.95, luck:1.35, good:2, bad:1, scale:0.98,
      stats:{速度:3,弹跳:3,破坏:2,好运:5}},
-    {name:'站立三花',body:[0.96,0.94,0.90],chubby:0.88,upright:true,squint:0.30,texRepeat:1.8,
-     marks:{patch:[0.80,0.48,0.20],patch2:[0.12,0.11,0.10],headTop:[0.12,0.11,0.10]},
-     desc:'两条腿走路，跳得最高', speed:1.00, jump:1.45, power:1.00, luck:1.10, good:1, bad:1, scale:0.92,
+    {name:'奶猫',body:[0.95,0.68,0.33],chubby:1.12,upright:true,squint:0.0,texRepeat:1.8,
+     marks:{},
+     desc:'奶乎乎的直立小猫，跳得最高', speed:1.00, jump:1.45, power:1.00, luck:1.10, good:1, bad:1, scale:0.96,
      stats:{速度:3,弹跳:5,破坏:3,好运:3}},
-    {name:'无语橘猫',body:[0.86,0.66,0.40],chubby:0.98,upright:false,squint:0.62,texRepeat:1.9,
-     marks:{headTop:[0.70,0.50,0.28]},
-     desc:'懒得理你，爪子很狠', speed:0.90, jump:0.95, power:1.40, luck:1.20, good:1, bad:1, scale:1.00,
+    {name:'转世虚拟猫',body:[0.97,0.97,0.96],chubby:0.98,upright:true,squint:0.0,texRepeat:1.9,
+     marks:{},
+     desc:'转世虚拟猫的直立猫人，一爪很狠', speed:0.90, jump:0.95, power:1.40, luck:1.20, good:1, bad:1, scale:1.00,
      stats:{速度:2,弹跳:2,破坏:5,好运:4}}
   ];
 
