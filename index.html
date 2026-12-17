@@ -9548,9 +9548,12 @@ function syncEngineView() {
     view = [focus[0], focus[1], focus[2], 18, G.camYaw, G.pitch / RAD];
     /* 关键：在同一个游戏帧里同步画校园 + 覆盖层。
        不再依赖引擎自己的 rAF 合并请求——它会让校园 30fps、猫 60fps，产生撕裂和抽搐。 */
+    /* movingArg 决定引擎的地形流式预算（moving=true 会压到最低 LOD → 站立时脚下地面不生成）。
+       这里按“真实是否在移动”传：静止/慢走时用满预算把周围地形加载出来，跑动时才降档保帧率。 */
+    var engMoving = Math.abs(G.speed) > 0.25 || !!G.climbing || !!G.gliding || !!G.riding;
     if (rawCampusDraw && window.campusRenderer) {
       var t0 = performance.now();
-      rawCampusDraw.call(window.campusRenderer, view, seasonArg, true, 0, minutesArg, null);
+      rawCampusDraw.call(window.campusRenderer, view, seasonArg, engMoving, 0, minutesArg, null);
       G.engineMs = performance.now() - t0;
       G.engineDraws++;
       var t1 = performance.now();
