@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
  * 华农猫模拟器 · Three.js 骨骼动画猫渲染器
  * 模型：Vuena - Cute Pets & Wildlife (CC0)，12 段动画。
  * 与旧 Cat3D.CatRenderer 保持同一 draw(o) 接口，可直接替换。
@@ -495,6 +495,10 @@
       this.holder.position.set(p[0], p[1], p[2]);
       this.holder.rotation.z = -(o.yaw || 0) * PIE;
       this.tilt.rotation.x = (o.tilt || 0) + (o.sprint ? -0.055 : 0);
+      /* 毛绒猫直立：抬高身体 + 轻微后仰，比原来的坐姿更像站立 */
+      var standUp = !useLow && isUpright && !o.air && !o.attack;
+      this.tilt.rotation.x += standUp ? -0.16 : 0;
+      this.holder.scale.set(standUp ? 1.06 : 1, standUp ? 1.12 : 1, standUp ? 1.05 : 1);
       // 接触阴影由 2D 层（#catShadow）画，Three 层不再重复画
       var sc = 1.0;
       if (ci === 0) sc = 1.04;       // zt家的蓝猫

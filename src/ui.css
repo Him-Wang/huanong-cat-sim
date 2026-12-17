@@ -152,6 +152,8 @@ body.sim-mode .wash{display:none}
 .hg-upg-btn small{opacity:.6;font-size:9px;margin-left:4px}
 .hg-quit{padding:5px 11px;background:rgba(9,22,16,.7);color:var(--muted);border:1px solid var(--line);font-size:10px;letter-spacing:.1em;pointer-events:auto}
 .hg-quit:hover{color:var(--paper)}
+.hg-music-btn{width:34px;height:34px;background:var(--panel);border:1px solid var(--line);color:var(--gold);font-size:16px;pointer-events:auto;line-height:1}
+.hg-music-btn.off{color:var(--muted);opacity:.55}
 .hg-hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:6px 13px;background:var(--panel);border:1px solid var(--line);font-size:10px;color:var(--muted);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 .hg-hint b{color:var(--gold)}
 
@@ -189,7 +191,7 @@ body.sim-mode .wash{display:none}
 .hg-mini-cap b{color:var(--paper)}
 .hg-vitals{padding-top:7px;display:flex;flex-direction:column;gap:5px}
 .hg-vital{display:flex;align-items:center;gap:6px;font-size:9.5px;letter-spacing:.06em;color:var(--muted)}
-.hg-vital .vt{flex:1;height:6px;border:1px solid var(--line);background:rgba(15,36,27,.6);overflow:hidden}
+.hg-vital .vt{flex:1;height:4px;border:1px solid var(--line);background:rgba(15,36,27,.6);overflow:hidden}
 .hg-vital .vt i{display:block;height:100%;width:100%;transition:width .12s linear}
 .hg-vital.hp .vt i{background:var(--green)}
 .hg-vital.hp.low .vt i{background:var(--red)}

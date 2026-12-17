@@ -20,7 +20,6 @@ const scripts = [
   'assets/cat-faces.js',
   'assets/cat3d.js',
   'assets/cat-model-data.js',
-  'assets/cat-lowpoly-data.js',
   'assets/cat-three.js',
   'assets/chaos-world.js',
   'assets/scau-models.js',

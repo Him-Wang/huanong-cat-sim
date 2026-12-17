@@ -40,7 +40,7 @@ function effJump(c) { return (c.jump || 1) * (1 + 0.10 * upLv('jump')); }
 function effPower(c) { return (c.power || 1) + 0.35 * upLv('power'); }
 function effLuck(c) { return (c.luck || 1) + 0.35 * upLv('luck'); }
 var SEASONS = ['春', '夏', '秋', '冬'];
-var MODEL_LABELS = [['plush', '毛绒猫'], ['lowpoly', '方块猫']];
+var MODEL_LABELS = [['plush', '毛绒猫']];
 var BODY_R = 0.12;
 var RIDE_BODY_R = 0.30;
 var RIDE_KIND = '共享电动车';
@@ -58,7 +58,7 @@ var COYOTE = 0.10, JUMP_BUF = 0.12;
 
 var G = {
   running: false, engineReady: false, view: 3,
-  cat: 0, model: 'lowpoly', season: 0,
+  cat: 0, model: 'plush', season: 0,
   x: 0, y: 0, z: 0, baseZ: 0, place: 0,
   yaw: 0, camYaw: 0, pitch: 14 * RAD,
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
@@ -80,7 +80,7 @@ var G = {
 try {
   var params = new URLSearchParams(location.search);
   var pm = params.get('model');
-  if (pm === 'plush' || pm === 'lowpoly') G.model = pm;
+  if (pm === 'plush') G.model = pm;
   var ps = params.get('season');
   if (ps !== null && isFinite(+ps)) G.season = clamp(Math.round(+ps), 0, 3);
 } catch (e) {}
@@ -963,6 +963,11 @@ function updateMovement(dt) {
   }
 
   G.gait += dt * (2.2 + Math.abs(G.speed) * (G.riding ? 0.6 : 3.0) + (G.sprinting && !G.riding ? 5.0 : 0));
+  /* 步行脚步声：按步频触发 */
+  if (G.grounded && !G.riding && Math.abs(G.speed) > 0.35) {
+    var ph = G.gait % (Math.PI * 2);
+    if (ph < dt * (2.2 + Math.abs(G.speed) * 3.0)) footstep();
+  }
   if (G.riding) updateMotorAudio(G.rideThrottle, G.speed, boosting);
   else updateMotorAudio(0, 0, false);
 }
@@ -1977,6 +1982,7 @@ function breakItem(it) {
     G.fish += ff; G.merit += mf; G.heat = Math.max(0, G.heat - 0.15);
     G.health = Math.min(100, G.health + 2);
     toast('清理「' + it.label + '」 · 猫德 +' + mf + ' · 小鱼干 +' + ff);
+    pickupChime();
     missionEvent('good');
     dialogTick('good');
     if (screen) floatText('+' + ff + ' 小鱼干', '#69e39f', screen[0], screen[1] - 10);
@@ -2044,6 +2050,7 @@ function buyUpgrade(u) {
   renderUpgrade(); renderHud(true); updateStats();
   toast(u.name + ' 升到 Lv.' + upLv(u.key) + '！');
   showBanner('升级成功', u.name + ' · Lv.' + upLv(u.key));
+  levelUpFanfare();
 }
 function toggleUpgrade(force) {
   var el = $('hgUpgrade');
@@ -2136,8 +2143,8 @@ function updatePursuit(dt, now) {
       nearest = Math.min(nearest, Math.hypot(G.drones[i].x - G.x, G.drones[i].y - G.y));
     }
     var since = now - G.lastBadAt;
-    if (since > 6000) G.heat = Math.max(0, G.heat - dt * (nearest > 16 ? 0.24 : 0.105));
-    if (nearest > 16 && since > 3500) G.heat = Math.max(0, G.heat - dt * 0.08);
+    if (since > 6000) G.heat = Math.max(0, G.heat - dt * (nearest > 16 ? 0.19 : 0.085));
+    if (nearest > 16 && since > 3500) G.heat = Math.max(0, G.heat - dt * 0.06);
   }
   refreshWanted(false);
   for (var d = 0; d < G.drones.length; d++) {
@@ -2154,18 +2161,20 @@ function updatePursuit(dt, now) {
     var ax = (tx - dr.x) * 1.8, ay = (ty - dr.y) * 1.8;
     dr.vx = (dr.vx + ax * dt) * 0.955;
     dr.vy = (dr.vy + ay * dt) * 0.955;
-    var maxSp = 1.78 + 0.12 * G.stars;
+    /* 难度提升：无人机更快、追击更紧、射速更高、伤害更高。 */
+    var maxSp = 2.15 + 0.16 * G.stars;
     var sp = Math.hypot(dr.vx, dr.vy);
     if (sp > maxSp) { dr.vx *= maxSp / sp; dr.vy *= maxSp / sp; }
     dr.x += dr.vx * dt; dr.y += dr.vy * dt;
-    dr.z += (tz - dr.z) * Math.min(1, dt * 2.2);
+    dr.z += (tz - dr.z) * Math.min(1, dt * 2.6);
     dr.yaw = Math.atan2(G.x - dr.x, G.y - dr.y);
     dr.bob = Math.sin(now * 0.004 + d * 1.7) * 0.07;
     dr.cool -= dt;
     var hd = Math.hypot(dr.x - G.x, dr.y - G.y);
-    if (hd < 9.5 && dr.cool <= 0 && G.health > 0) {
-      dr.cool = 2.5 + Math.random() * 0.8;
-      playerHurt(2.4 + G.stars * 0.45);
+    if (hd < 10.8 && dr.cool <= 0 && G.health > 0) {
+      dr.cool = 1.9 + Math.random() * 0.6;
+      playerHurt(2.8 + G.stars * 0.6);
+      droneZap();
       if (window.CatChaos) CatChaos.beam([dr.x, dr.y, dr.z - 0.25], [G.x, G.y, G.z + 0.38]);
     }
   }
@@ -2291,6 +2300,136 @@ function ringBell() {
       o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.17);
     }
   } catch (e) {}
+}
+/* ---------- 补充音效：脚步 / 拾取 / UI / 升级 / 激光 ---------- */
+function footstep() {
+  try {
+    var ac = audio(), t = ac.currentTime;
+    var len = Math.floor(ac.sampleRate * 0.07);
+    var buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * 0.5;
+    var src = ac.createBufferSource(); src.buffer = buf;
+    var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
+    var g = ac.createGain(); g.gain.value = 0.05;
+    src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t);
+  } catch (e) {}
+}
+function pickupChime() {
+  try {
+    var ac = audio(), t = ac.currentTime;
+    var notes = [784, 1047, 1319];
+    for (var i = 0; i < notes.length; i++) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = notes[i];
+      g.gain.setValueAtTime(0.0001, t + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(0.045, t + i * 0.07 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.07 + 0.22);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.24);
+    }
+  } catch (e) {}
+}
+function uiClick() {
+  try {
+    var ac = audio(), t = ac.currentTime;
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(880, t);
+    o.frequency.exponentialRampToValueAtTime(1320, t + 0.05);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.028, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + 0.1);
+  } catch (e) {}
+}
+function levelUpFanfare() {
+  try {
+    var ac = audio(), t = ac.currentTime;
+    var notes = [523, 659, 784, 1047, 1319];
+    for (var i = 0; i < notes.length; i++) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = notes[i];
+      g.gain.setValueAtTime(0.0001, t + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.09 + 0.4);
+      o.connect(g); g.connect(ac.destination);
+      o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.42);
+    }
+  } catch (e) {}
+}
+function droneZap() {
+  try {
+    var ac = audio(), t = ac.currentTime;
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(1400, t);
+    o.frequency.exponentialRampToValueAtTime(180, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + 0.22);
+  } catch (e) {}
+}
+/* ---------- 舒缓背景音乐：柔和的 Am-F-C-G 和弦垫 + 轻快琶音 ---------- */
+var HG_MUSIC = { on: true, pad: null, arp: null, chord: 0, step: 0, t: 0 };
+var HG_CHORDS = [
+  [220.0, 261.63, 329.63],   // Am
+  [174.61, 220.0, 261.63],   // F
+  [196.0, 246.94, 293.66],   // G
+  [261.63, 329.63, 392.0]    // C
+];
+var HG_ARP = [440, 523.25, 659.25, 523.25, 587.33, 493.88, 392.0, 493.88];
+function musicPad() {
+  if (!HG_MUSIC.on || !window._hgAC) return;
+  try {
+    var ac = window._hgAC, t = HG_MUSIC.t;
+    var ch = HG_CHORDS[HG_MUSIC.chord % HG_CHORDS.length];
+    for (var i = 0; i < ch.length; i++) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = ch[i];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.016, t + 1.6);
+      g.gain.linearRampToValueAtTime(0.012, t + 3.2);
+      g.gain.linearRampToValueAtTime(0.0001, t + 4.6);
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      o.connect(lp); lp.connect(g); g.connect(ac.destination);
+      o.start(t); o.stop(t + 4.7);
+    }
+    HG_MUSIC.chord++;
+    HG_MUSIC.t += 4.4;
+  } catch (e) {}
+}
+function musicArp() {
+  if (!HG_MUSIC.on || !window._hgAC) return;
+  try {
+    var ac = window._hgAC, t = HG_MUSIC.t - 0.4;
+    var f = HG_ARP[HG_MUSIC.step % HG_ARP.length];
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.02, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600;
+    o.connect(lp); lp.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + 1.0);
+    HG_MUSIC.step++;
+  } catch (e) {}
+}
+function musicTick() {
+  if (!HG_MUSIC.on) return;
+  if (HG_MUSIC.t === 0) { HG_MUSIC.t = audio().currentTime + 0.1; return; }
+  if (audio().currentTime >= HG_MUSIC.t - 0.4) musicArp();
+  if (audio().currentTime >= HG_MUSIC.t) musicPad();
+}
+function toggleMusic(force) {
+  HG_MUSIC.on = (typeof force === 'boolean') ? force : !HG_MUSIC.on;
+  var btn = $('hgMusicBtn');
+  if (btn) {
+    btn.textContent = HG_MUSIC.on ? '♪' : '♪̸';
+    btn.classList.toggle('off', !HG_MUSIC.on);
+  }
+  if (HG_MUSIC.on) { try { audio(); } catch (e) {} }
 }
 
 /* ============================================================
@@ -2586,7 +2725,7 @@ function setStartEnabled(on) {
   }
 }
 function setMainRenderer() {
-  /* 猫在游戏里按方块猫优先；plush 也保留 */
+  /* 只保留毛绒猫 */
 }
 function setCat(i) {
   if (i < 0 || i >= COATS.length) return;
@@ -2843,6 +2982,8 @@ function bindUi() {
   if (uc) uc.onclick = function () { toggleUpgrade(false); };
   var quit = $('hgQuit');
   if (quit) quit.onclick = function () { G.running = false; document.body.classList.remove('sim-mode'); location.reload(); };
+  var mb = $('hgMusicBtn');
+  if (mb) mb.onclick = function () { uiClick(); toggleMusic(); };
   var start = $('hgStartBtn');
   if (start) start.onclick = startGame;
   var ch = $('catLayer');
@@ -2860,6 +3001,7 @@ function hitStop(sec) {
 }
 function update(dt, now) {
   if (G.shakeT > 0) G.shakeT = Math.max(0, G.shakeT - dt);
+  musicTick();
   /* 命中顿帧：砸碎东西的瞬间让 gameplay 停一拍，但镜头/粒子/画面照常推进，看起来像一次冲击停顿。 */
   if (G.hitStopT > 0) {
     G.hitStopT = Math.max(0, G.hitStopT - dt);
@@ -3013,7 +3155,7 @@ window.__hg = {
   },
   hurt: playerHurt,
   setUpright: function (v) { G.upright = (v === null ? null : !!v); },
-  setModel: function (m) { if (m === 'lowpoly' || m === 'plush') G.model = m; },
+  setModel: function (m) { if (m === 'plush') G.model = m; },
   vehicles: function () {
     return VEHICLES.map(function (v) {
       return { x: v.x, y: v.y, z: v.z, yaw: v.yaw, hidden: v.hidden, battery: v.battery, home: v.home, occluded: v.occluded };

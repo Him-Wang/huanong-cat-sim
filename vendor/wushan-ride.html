@@ -1698,8 +1698,15 @@ async function openWorld(canvas){
   if(first*14!=packed.length)throw Error('Unexpected cell size');
   meshes.push({vao,cells,level,id});
  }
- for(let [i,id]of ['ground','built','fine','pond','walls','shore','life'].entries())await decode(id,i);
- for(const id of ['urban','urban_near','streets','blue'])if(document.getElementById(id))await decode(id,id=='blue'?-1:id=='urban_near'?2:1);
+ // 华农猫模拟器：并行解码。原来串行 await 让 life(4.8MB) 要等前 6 个全解完才开始，
+ // 现在是 11 个网格同时解压解码；decode 内部 await 之后才是同步的 WebGL 操作，
+ // 单线程下不会交错。完成后按原顺序重排 meshes，保证渲染顺序与蓝车 dial 不变。
+ const order=[['ground',0],['built',1],['fine',2],['pond',3],['walls',4],['shore',5],['life',6]]
+   .concat(['urban','urban_near','streets','blue'].filter(id=>document.getElementById(id))
+     .map(id=>[id,id=='blue'?-1:id=='urban_near'?2:1]));
+ const decoded=await Promise.all(order.map(([id,level])=>decode(id,level)));
+ meshes.length=0;
+ for(let i=0;i<decoded.length;i++)if(decoded[i])meshes.push(decoded[i]);
  const tiles=[],p=new DataView(plants),nursery=new Float32Array(plants.byteLength/12*8);
  const heights=[10.5,12.8,9.5,8.6,15.4,13,8.5,8,11],widths=[4.2,6.4,4.9,4.3,2.9,3,3.7,3.9,4.25];
  let tile=null;
