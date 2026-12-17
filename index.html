@@ -11742,6 +11742,16 @@ function startGame() {
   try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
   $('hgCrosshair').style.display = 'none';
   try { if (typeof mode !== 'undefined' && !mode && typeof toggle === 'function') toggle(true); } catch (e) {}
+  /* 进入漫游/生成地形：mode、toggle、request 都在上游引擎的闭包里，外部够不到；
+     但 window.onresize 会 `if(mode) request()` 触发地形流式加载。开始游戏后连续派发 resize，
+     把"地面+建筑"瓦片真正生成出来（此前作者用 toggle(true) 的写法因私有变量而空转，导致只剩天空和树）。 */
+  try {
+    var kicks = [120, 450, 1200, 2600], _k;
+    for (_k = 0; _k < kicks.length; _k++) (function (d) {
+      setTimeout(function () { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, d);
+    })(kicks[_k]);
+  } catch (e) {}
+
   try { if (typeof leaveRide === 'function') leaveRide(); } catch (e) {}
   try { if (typeof stopAuto === 'function') stopAuto(); } catch (e) {}
   try { if (typeof season !== 'undefined') season = G.season; } catch (e) {}
