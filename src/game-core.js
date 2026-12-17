@@ -22,10 +22,7 @@ function applyMobileMode() {
   HG_DPR = HG_MOBILE ? 1.0 : 1.25;
   document.body.classList.toggle('mobile-mode', HG_MOBILE);
   VEHICLE_RENDER_DIST = HG_MOBILE ? 30 : 42;
-  var titleEl = document.querySelector('.hg-start-title');
-  if (titleEl) titleEl.style.fontSize = (HG_MOBILE
-    ? Math.max(56, Math.min(96, window.innerWidth * 0.18))
-    : Math.max(66, Math.min(138, window.innerWidth * 0.086))) + 'px';
+  /* 标题字号交给 CSS 的 clamp/媒体查询统一管理，避免内联样式覆盖响应式布局。 */
 }
 try {
   Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return HG_DPR; } });
@@ -2557,10 +2554,36 @@ function disposeLanding() {
   });
   landingRends = [];
 }
+var loadPct = 0, loadTimer = 0;
+function setLoadingProgress(pct, text) {
+  var fill = $('hgLoadingFill'), pctEl = $('hgLoadingPct'), txt = $('hgLoadingText');
+  loadPct = Math.max(loadPct, Math.min(100, pct || 0));
+  if (fill) fill.style.width = loadPct + '%';
+  if (pctEl) pctEl.textContent = Math.round(loadPct) + '%';
+  if (txt && text) txt.textContent = text;
+}
+function startLoadingTicker() {
+  /* 引擎没有进度回调，用一个缓慢逼近 92% 的假进度；真正就绪时直接跳到 100%。 */
+  clearInterval(loadTimer);
+  loadPct = 0;
+  setLoadingProgress(6, '正在展开三维校园…');
+  loadTimer = setInterval(function () {
+    if (loadPct >= 92) return;
+    setLoadingProgress(Math.min(92, loadPct + (92 - loadPct) * 0.06 + 1), null);
+  }, 260);
+}
 function setStartEnabled(on) {
   var b = $('hgStartBtn'); if (!b) return;
   b.disabled = !on;
   b.textContent = on ? '开始猫生' : '正在展开三维校园…';
+  var start = $('hgStart');
+  if (start) start.classList.toggle('ready', !!on);
+  if (on) {
+    clearInterval(loadTimer);
+    setLoadingProgress(100, '校园已就绪');
+    /* 隐藏校园引擎自带的绿色加载屏，避免和我们自己的开场重叠。 */
+    try { var v = document.getElementById('landing'); if (v) v.hidden = true; } catch (e) {}
+  }
 }
 function setMainRenderer() {
   /* 猫在游戏里按方块猫优先；plush 也保留 */
@@ -2897,6 +2920,7 @@ function boot() {
   animateLanding(performance.now());
   bindUi();
   bindJoystick();
+  startLoadingTicker();
   setStartEnabled(false);
   /* 渲染器必须在覆盖层校准时创建；先创建基础猫渲染器。 */
   if (window.Cat3D && Cat3D.CatRenderer) {

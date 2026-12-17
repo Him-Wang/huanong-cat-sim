@@ -1,4 +1,4 @@
-﻿<canvas id="catLayer"></canvas>
+<canvas id="catLayer"></canvas>
 <div id="catShadow"></div>
 <div id="hgHitFlash"></div>
 <div id="hgWantedFlash"></div>
@@ -6,6 +6,7 @@
 <div id="hgCrosshair"></div>
 <div id="hgFloatLayer"></div>
 
+<!-- ============ 游戏 HUD ============ -->
 <div id="hgHud">
   <div class="hg-left">
     <div class="hg-panel hg-status">
@@ -34,7 +35,7 @@
     </div>
     <div class="hg-cash"><span>小鱼干</span><b id="hgCash">0</b></div>
     <button class="hg-upg-btn" id="hgUpgBtn" type="button">升级 <small>U</small></button>
-    <button class="hg-quit" id="hgQuit">退出</button>
+    <button class="hg-quit" id="hgQuit" type="button">退出</button>
   </div>
   <div class="hg-hint" id="hgHint"><b>WASD</b> 移动 · 拖动转视角 · C 回正 · Shift 冲刺 · 空格跳/滑翔 · 贴墙 W 攀爬 · J 拆 · T 对话 · F 站立 · U 升级</div>
 </div>
@@ -61,21 +62,23 @@
 <div id="hgJoy"><i id="hgJoyKnob"></i></div>
 
 <div id="hgAbilities">
-  <button class="hg-ability" data-act="jump"><span>跳</span><small>空格</small></button>
-  <button class="hg-ability" data-act="sprint"><span>冲</span><small>Shift</small></button>
-  <button class="hg-ability" data-act="cat"><span>换猫</span><small>1–5</small></button>
-  <button class="hg-ability" data-act="stand"><span>立</span><small>F</small></button>
-  <button class="hg-ability" data-act="view"><span>视角</span><small>Q</small></button>
-  <button class="hg-ability" data-act="sound"><span>喵</span><small>听</small></button>
-  <button class="hg-ability attack" data-act="attackBtn"><span>拆</span><small>J</small></button>
+  <button class="hg-ability" data-act="jump" type="button"><span>跳</span><small>空格</small></button>
+  <button class="hg-ability" data-act="sprint" type="button"><span>冲</span><small>Shift</small></button>
+  <button class="hg-ability" data-act="cat" type="button"><span>换猫</span><small>1–5</small></button>
+  <button class="hg-ability" data-act="stand" type="button"><span>立</span><small>F</small></button>
+  <button class="hg-ability" data-act="view" type="button"><span>视角</span><small>Q</small></button>
+  <button class="hg-ability" data-act="sound" type="button"><span>喵</span><small>听</small></button>
+  <button class="hg-ability attack" data-act="attackBtn" type="button"><span>拆</span><small>J</small></button>
 </div>
 
+<!-- ============ 升级面板 ============ -->
 <div id="hgUpgrade" class="hg-upgrade">
   <div class="hg-upg-head"><b>猫生升级</b><span>小鱼干 <i id="hgUpgFish">0</i></span><button id="hgUpgClose" type="button">×</button></div>
   <div class="hg-upg-sub">拆垃圾、拆公物、做差事赚小鱼干，提升四项能力。</div>
   <div id="hgUpgList" class="hg-upg-list"></div>
 </div>
 
+<!-- ============ 路人对白 ============ -->
 <div id="hgDialog" class="hg-dialog">
   <div class="hg-dlg-head"><b id="hgDialogName">路人</b><span id="hgDialogAff">好感 0</span></div>
   <div id="hgDialogBody" class="hg-dlg-body"></div>
@@ -84,20 +87,33 @@
 <div id="hgToast"></div>
 <div id="hgBanner"><div class="k">差事</div><div class="t" id="hgBannerTitle"></div><div class="d" id="hgBannerDesc"></div></div>
 
+<!-- ============ 开场 / 加载 ============ -->
 <div id="hgStart">
   <div class="hg-start-shell">
     <div class="hg-start-header">
       <div class="hg-brand">华南农业大学<span>五山校区</span></div>
       <div class="hg-start-head-right">猫生开放世界 · 五山校区</div>
     </div>
+
     <div class="hg-start-main">
       <section class="hg-start-lead">
+        <div class="hg-kicker-line"><span></span>SCAU · 开放世界</div>
         <h1 class="hg-start-title">华农猫<span>模拟器</span></h1>
         <p class="hg-start-tagline">在五山校区，当一只<br>不太讲武德的猫。</p>
-        <div class="hg-start-picks" id="hgSelectors"></div>
-        <button id="hgStartBtn" disabled>正在展开三维校园…</button>
-        <p class="hg-start-subnote">清理垃圾、拆掉公物、骑走小蓝。校卫队会来。</p>
+
+        <div id="hgLoading" class="hg-loading">
+          <div class="hg-load-row"><span id="hgLoadingText">正在展开三维校园…</span><b id="hgLoadingPct">0%</b></div>
+          <div class="hg-load-track"><i id="hgLoadingFill"></i></div>
+          <div class="hg-load-note">首次加载约 30 MB 校园与模型数据，请稍候</div>
+        </div>
+
+        <div id="hgStartControls" class="hg-start-controls">
+          <div class="hg-start-picks" id="hgSelectors"></div>
+          <button id="hgStartBtn" disabled type="button">开始猫生</button>
+          <p class="hg-start-subnote">清理垃圾、拆掉公物、骑走小蓝。校卫队会来。</p>
+        </div>
       </section>
+
       <section class="hg-start-stage">
         <div class="hg-stage-top"><span>当前猫</span><span id="hgStageIndex">01 / 05</span></div>
         <canvas id="hgHeroCat"></canvas>
@@ -107,10 +123,12 @@
         </div>
       </section>
     </div>
+
     <div class="hg-start-roster-wrap">
       <div class="hg-start-roster-head"><span>选一只猫</span><span>1–5 快速切换</span></div>
       <div class="hg-roster" id="hgRoster"></div>
     </div>
+
     <div class="hg-start-footer">
       <span>真实华农五山校区 · 原版电动车与行人模型</span>
       <span>猫模型 Vuena / kernelCAD · 地图 SCAU Four Seasons · GPLv3</span>
