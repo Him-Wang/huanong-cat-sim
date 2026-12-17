@@ -1,4 +1,4 @@
-﻿/* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
+/* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
    保留：真实校园 3D 引擎与地图、Vuena/kernelCAD 猫模型、低多边形道具模型。
    重写：输入、角色控制器、相机、碰撞、物理、渲染调度、HUD、关卡、通缉/差事。 */
 (function () {
@@ -370,6 +370,11 @@ var VEHICLES = [];
 var PEOPLE = [];
 var PEOPLE_TARGET = 8;
 var PEOPLE_LAST_SPAWN = 0;
+/* 固定路人点位：围绕具名地标离线选出的可站立点；猫走近才刷出，走远就收掉。 */
+var PED_SPOTS = null;
+var PED_SPAWN_DIST = 34;
+var PED_DESPAWN_DIST = 55;
+var PED_AUTO_NEXT = 0;
 /* 肤色倍率：保留原模型明暗，只改变肤色。最后一个是最深的小麦棕。 */
 var SKIN_TINTS = [[1, 1, 1], [0.94, 0.86, 0.78], [0.80, 0.68, 0.58], [0.63, 0.48, 0.38], [0.46, 0.35, 0.28]];
 var PED_NAMES_CN = ['林小满', '周雨桐', '陈嘉豪', '梁可欣', '黄思远', '吴梓涵', '刘子墨', '张若溪', '郑一诺', '何安然', '许星河', '谢知夏', '邓景行', '罗予安', '苏念', '宋知微'];
@@ -1349,36 +1354,53 @@ function attachBikeMeshes() {
     if (v.mesh) { v.mesh.visible = false; catRenderer.scene.add(v.mesh); }
   }
 }
-function pickPersonTarget(p) {
-  for (var t = 0; t < 16; t++) {
-    var a = Math.random() * PI * 2, r = 3.5 + Math.random() * 7.5;
-    var x = p.x + Math.sin(a) * r, y = p.y + Math.cos(a) * r;
-    if (walkablePoint(x, y)) { p.targetX = x; p.targetY = y; return; }
-  }
-  p.targetX = p.x; p.targetY = p.y;
-}
-function personSpot() {
-  for (var t = 0; t < 50; t++) {
-    var a = Math.random() * PI * 2, r = 10 + Math.random() * 16;
-    var x = G.x + Math.sin(a) * r, y = G.y + Math.cos(a) * r;
-    if (!walkablePoint(x, y)) continue;
-    if (Math.hypot(x - G.x, y - G.y) < 9) continue;
-    if (!hasClearSight(G.x, G.y, x, y)) continue;
-    var ok = true;
-    for (var i = 0; i < PEOPLE.length; i++) {
-      if (Math.hypot(PEOPLE[i].x - x, PEOPLE[i].y - y) < 3.2) { ok = false; break; }
+/* 在具名地标周围找固定可站立点。每个地标最多 3 个点：第 1 个站着，后 2 个在附近走动。 */
+function ensurePedSpots() {
+  if (PED_SPOTS) return PED_SPOTS;
+  if (!window.__simSites || !window.__simSites.length) return null;
+  var sites = getSpawns(), reel = getReel();
+  var wanted = [17, 0, 6, 18, 16, 15, 12, 14, 13, 19, 4, 5, 21, 2];
+  var out = [], id = 0;
+  for (var wi = 0; wi < wanted.length; wi++) {
+    var i = wanted[wi], site = sites[i];
+    if (!site) continue;
+    var sx = +site[0], sy = +site[1];
+    if (!isFinite(sx) || !isFinite(sy)) continue;
+    var picked = [];
+    for (var ring = 3; ring <= 32 && picked.length < 3; ring += 1.5) {
+      for (var ai = 0; ai < 24 && picked.length < 3; ai++) {
+        var a = (ai * 15 + i * 37) * RAD;
+        var x = sx + Math.sin(a) * ring, y = sy + Math.cos(a) * ring;
+        if (!walkablePoint(x, y)) continue;
+        var ok = true;
+        for (var c = 0; c < picked.length; c++) {
+          if (Math.hypot(picked[c].x - x, picked[c].y - y) < 4.0) { ok = false; break; }
+        }
+        if (ok) for (var vi = 0; vi < VEHICLES.length; vi++) {
+          if (Math.hypot(VEHICLES[vi].x - x, VEHICLES[vi].y - y) < 2.0) { ok = false; break; }
+        }
+        if (ok) for (var ii = 0; ii < ITEMS.length; ii++) {
+          if (Math.hypot(ITEMS[ii].x - x, ITEMS[ii].y - y) < 1.5) { ok = false; break; }
+        }
+        if (!ok) continue;
+        picked.push({ x: x, y: y });
+      }
     }
-    if (ok) for (var vi = 0; vi < VEHICLES.length; vi++) {
-      if (Math.hypot(VEHICLES[vi].x - x, VEHICLES[vi].y - y) < 2.2) { ok = false; break; }
+    var title = (reel[i] && reel[i].title) || (i === 17 ? '华农牌坊' : '校园');
+    for (var k = 0; k < picked.length; k++) {
+      out.push({
+        id: id++, site: i, siteName: title,
+        x: picked[k].x, y: picked[k].y,
+        stand: (k === 0), active: false, nextAt: 0
+      });
     }
-    if (ok) return [x, y];
   }
-  return null;
+  PED_SPOTS = out;
+  return out;
 }
-function spawnPerson(now) {
+function spawnPerson(now, spot) {
   if (!window.SCAUModels || !SCAUModels.ready || !SCAUModels.people.length) return false;
-  var spot = personSpot();
-  if (!spot) return false;
+  if (!spot || spot.active) return false;
   var modelIdx = Math.floor(Math.random() * SCAUModels.people.length);
   var model = SCAUModels.people[modelIdx];
   var variant = Math.floor(Math.random() * model.geos.length);
@@ -1389,12 +1411,16 @@ function spawnPerson(now) {
   mesh.material = SCAUModels.makeWalkerMaterial(model.height, SKIN_TINTS[skinIdx]);
   mesh.userData.walk = 0;
   var p = {
-    x: spot[0], y: spot[1], z: baseHeight(spot[0], spot[1]), yaw: Math.random() * 360,
+    x: spot.x, y: spot.y, z: baseHeight(spot.x, spot.y), yaw: Math.random() * 360,
+    homeX: spot.x, homeY: spot.y, spot: spot, stand: !!spot.stand,
+    approach: false, approachStart: 0, autoPet: false,
     modelIdx: modelIdx, count: 1, height: model.height, name: pickPersonName(serial), skinIdx: skinIdx,
-    speed: 0.95 + Math.random() * 0.6, idle: 0.15 + Math.random() * 0.6,
-    targetX: spot[0], targetY: spot[1], phase: Math.random() * 6, petT: 0, cooldown: 0,
+    speed: 0.95 + Math.random() * 0.6, idle: spot.stand ? 9999 : 0.15 + Math.random() * 0.6,
+    targetX: spot.x, targetY: spot.y, phase: Math.random() * 6, petT: 0, cooldown: 0,
     walkAmt: 0, mesh: mesh, shadow: null, labelEl: null, labelMode: ''
   };
+  spot.active = true;
+  if (!p.stand) choosePersonTarget(p);
   if (!PERSON_SHADOW_GEO) {
     PERSON_SHADOW_GEO = new T.CircleGeometry(0.38, 14);
     PERSON_SHADOW_MAT = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26, depthWrite: false });
@@ -1424,38 +1450,97 @@ function spawnPerson(now) {
   return true;
 }
 function removePerson(p, index) {
+  if (p.spot) p.spot.active = false;
   if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
   if (p.shadow && p.shadow.parent) p.shadow.parent.remove(p.shadow);
   if (p.labelEl && p.labelEl.parent) p.labelEl.parent.remove(p.labelEl);
   PEOPLE.splice(index, 1);
 }
 function choosePersonTarget(p) {
-  for (var t = 0; t < 16; t++) {
-    var a = Math.random() * PI * 2, r = 3.5 + Math.random() * 7.0;
-    var x = p.x + Math.sin(a) * r, y = p.y + Math.cos(a) * r;
+  if (p.stand || !p.spot) { p.targetX = p.homeX; p.targetY = p.homeY; return; }
+  for (var t = 0; t < 20; t++) {
+    var a = Math.random() * PI * 2, r = 1.6 + Math.random() * 4.6;
+    var x = p.homeX + Math.sin(a) * r, y = p.homeY + Math.cos(a) * r;
     if (walkablePoint(x, y)) { p.targetX = x; p.targetY = y; return; }
   }
-  p.targetX = p.x; p.targetY = p.y;
+  p.targetX = p.homeX; p.targetY = p.homeY;
+}
+function startProactiveApproach(now) {
+  if (DIALOG.open || G.riding || G.climbing || G.onRoof) return null;
+  var cand = null, cd = 1e9;
+  for (var i = 0; i < PEOPLE.length; i++) {
+    var p = PEOPLE[i];
+    if (p.stand || p.approach || p.petT > 0) continue;
+    var d = Math.hypot(p.x - G.x, p.y - G.y);
+    if (d > 11 || d < 2.6) continue;
+    if (d < cd) { cd = d; cand = p; }
+  }
+  if (!cand) return null;
+  cand.approach = true; cand.approachStart = now; cand.idle = 0;
+  return cand;
 }
 function updatePeople(dt, now) {
   if (!window.SCAUModels || !SCAUModels.ready) {
     if (window.SCAUModels && SCAUModels.ensure()) attachBikeMeshes();
     else return;
   }
+  ensurePedSpots();
+  /* 猫离开这个地标后收掉行人，并记一个短暂冷却；下次走近再刷出来。 */
   for (var i = PEOPLE.length - 1; i >= 0; i--) {
     var p = PEOPLE[i];
-    if (Math.hypot(p.x - G.x, p.y - G.y) > 52) { removePerson(p, i); }
+    var sp = p.spot;
+    var far = Math.hypot(p.x - G.x, p.y - G.y) > PED_DESPAWN_DIST;
+    if (sp) far = far || Math.hypot(sp.x - G.x, sp.y - G.y) > PED_DESPAWN_DIST;
+    if (far) {
+      if (DIALOG.person === p) closeDialog();
+      if (sp) { sp.nextAt = now + 4000 + Math.random() * 8000; }
+      removePerson(p, i);
+    }
   }
-  if (PEOPLE.length < PEOPLE_TARGET && now - PEOPLE_LAST_SPAWN > 650) {
-    if (spawnPerson(now)) PEOPLE_LAST_SPAWN = now;
+  /* 只在猫走近固定点位时，从最近的地点逐个刷出，直到达到本局人数上限。 */
+  if (PEOPLE.length < PEOPLE_TARGET && now - PEOPLE_LAST_SPAWN > 650 && PED_SPOTS) {
+    var best = null, bd = 1e9;
+    for (var si = 0; si < PED_SPOTS.length; si++) {
+      var s = PED_SPOTS[si];
+      if (s.active || now < s.nextAt) continue;
+      var d = Math.hypot(s.x - G.x, s.y - G.y);
+      if (d < 2.4 || d > PED_SPAWN_DIST) continue;
+      if (!hasClearSight(G.x, G.y, s.x, s.y)) continue;
+      if (d < bd) { bd = d; best = s; }
+    }
+    if (best && spawnPerson(now, best)) PEOPLE_LAST_SPAWN = now;
+  }
+  /* 走来走去的路人偶尔会主动过来蹭猫；站着的路人只在猫靠近时转头看它。 */
+  if (now > PED_AUTO_NEXT) {
+    PED_AUTO_NEXT = now + 16000 + Math.random() * 22000;
+    startProactiveApproach(now);
   }
   for (var k = 0; k < PEOPLE.length; k++) {
     var np = PEOPLE[k];
     var dcat = Math.hypot(np.x - G.x, np.y - G.y);
+    if (np.approach) {
+      if (dcat <= 1.9) {
+        np.approach = false; np.autoPet = true; np.petT = 2.4; np.idle = 0;
+        var gotFish = Math.random() < Math.min(0.5, 0.10 + 0.08 * effLuck(COATS[G.cat] || {}));
+        G.merit += 1; if (gotFish) G.fish += 1;
+        toast(np.name + ' 主动过来蹭了蹭你 · 猫德 +1' + (gotFish ? ' · 小鱼干 +1' : ''));
+        renderHud(true);
+      } else if (G.riding || G.climbing || G.onRoof || now - np.approachStart > 10000 ||
+                 Math.hypot(np.x - np.homeX, np.y - np.homeY) > 22) {
+        np.approach = false; np.idle = 0; choosePersonTarget(np);
+      } else {
+        np.targetX = G.x; np.targetY = G.y; np.idle = 0;
+      }
+    }
     if (np.petT > 0) {
       np.petT -= dt;
       np.yaw += angleDiff(Math.atan2(G.x - np.x, G.y - np.y) / RAD, np.yaw) * Math.min(1, dt * 7);
       np.phase += dt * 1.6;
+      if (np.petT <= 0 && np.autoPet) { np.autoPet = false; np.idle = 0; choosePersonTarget(np); }
+    } else if (np.stand) {
+      /* 驻足路人：不移动，猫靠近时慢慢转向猫。 */
+      if (dcat < 8) np.yaw += angleDiff(Math.atan2(G.x - np.x, G.y - np.y) / RAD, np.yaw) * Math.min(1, dt * 2.2);
+      np.phase += dt * 1.1;
     } else if (np.idle > 0) {
       np.idle -= dt;
       np.phase += dt * 1.2;
@@ -1465,10 +1550,10 @@ function updatePeople(dt, now) {
       var dx = np.targetX - np.x, dy = np.targetY - np.y;
       var dist = Math.hypot(dx, dy);
       if (dist < 0.35) {
-        np.idle = 0.6 + Math.random() * 2.4;
+        np.idle = 1.0 + Math.random() * 3.5;
         choosePersonTarget(np);
       } else {
-        var step = Math.min(dist, np.speed * dt);
+        var step = Math.min(dist, np.speed * dt * (np.approach ? 1.25 : 1));
         var nx = np.x + dx / dist * step, ny = np.y + dy / dist * step;
         if (!walkablePoint(nx, ny)) {
           np.idle = 0.25;
@@ -1481,7 +1566,7 @@ function updatePeople(dt, now) {
       }
       np.phase += dt * (4.2 + np.speed * 2.2);
     }
-    var movingNow = np.petT <= 0 && np.idle <= 0;
+    var movingNow = np.petT <= 0 && np.idle <= 0 && !np.stand;
     np.walkAmt += ((movingNow ? 1 : 0) - np.walkAmt) * Math.min(1, dt * 7);
     var bob = np.idle > 0 ? Math.sin(np.phase) * 0.008 : Math.abs(Math.sin(np.phase)) * 0.028;
     np.mesh.position.set(np.x, np.y, np.z + bob);
@@ -1536,7 +1621,8 @@ function openDialog(p) {
   DIALOG.open = true; DIALOG.person = p;
   if (p.affinity === undefined) p.affinity = 0;
   if (p.daily === undefined) p.daily = 0;
-  p.petT = 1.6; p.idle = 0;
+  p.petT = 1.6; p.idle = p.stand ? 9999 : 0;
+  p.approach = false; p.autoPet = false;
   p.labelMode = '';
   p.yaw = ((Math.atan2(G.x - p.x, G.y - p.y) / RAD) % 360 + 360) % 360;
   renderDialog(pickLine(NPC_LINES.greet), p);
@@ -2560,6 +2646,7 @@ function startGame() {
   G.riding = null; G.battery = 100; G.nearestRide = null; G.rideThrottle = 0;
   PEOPLE_TARGET = (HG_MOBILE ? 2 : 3) + Math.floor(Math.random() * 3);
   PEOPLE_LAST_SPAWN = 0;
+  PED_AUTO_NEXT = performance.now() + 15000 + Math.random() * 20000;
   G.view = 3; G.camYaw = 0; G.pitch = 14 * RAD;
   G.camDist = G.camDistTarget = 4.0; G.camArm = 4.0;
   G.lastFrame = performance.now();
@@ -2898,10 +2985,33 @@ window.__hg = {
   people: function () {
     return PEOPLE.map(function (p) {
       var wsh = p.mesh && p.mesh.material && p.mesh.material.userData && p.mesh.material.userData.walker;
-      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, name: p.name, skinIdx: p.skinIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
+      return { x: p.x, y: p.y, yaw: p.yaw, count: p.count, modelIdx: p.modelIdx, name: p.name, skinIdx: p.skinIdx, idle: p.idle, walkAmt: p.walkAmt, petT: p.petT, cooldown: p.cooldown, occluded: p.occluded, stand: !!p.stand, approach: !!p.approach, autoPet: !!p.autoPet, spotName: p.spot ? p.spot.siteName : '', homeX: p.homeX, homeY: p.homeY, shaderWalk: wsh ? wsh.uniforms.uWalk.value : null, shaderPhase: wsh ? wsh.uniforms.uPhase.value : null };
     });
   },
-  spawnPeople: function (n) { for (var i = 0; i < (n || 1); i++) spawnPerson(performance.now()); },
+  spawnPeople: function (n) {
+    ensurePedSpots();
+    for (var i = 0; i < (n || 1); i++) {
+      var best = null, bd = 1e9;
+      for (var k = 0; PED_SPOTS && k < PED_SPOTS.length; k++) {
+        var s = PED_SPOTS[k];
+        if (s.active) continue;
+        var d = Math.hypot(s.x - G.x, s.y - G.y);
+        if (d < bd) { bd = d; best = s; }
+      }
+      if (!best) break;
+      spawnPerson(performance.now(), best);
+    }
+  },
+  pedSpots: function () {
+    ensurePedSpots();
+    return (PED_SPOTS || []).map(function (s) {
+      return { x: s.x, y: s.y, name: s.siteName, stand: !!s.stand, active: !!s.active };
+    });
+  },
+  forceApproach: function () {
+    var p = startProactiveApproach(performance.now());
+    return p ? p.name : null;
+  },
   interactNearest: function () { interactNearestPerson(); },
   endRide: function () { endRide(true); },
   setBattery: function (v) { G.battery = clamp(+v || 0, 0, 100); if (G.riding) G.riding.battery = G.battery; },
