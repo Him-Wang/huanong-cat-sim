@@ -1493,7 +1493,7 @@ function updatePeople(dt, now) {
     if (sp) far = far || Math.hypot(sp.x - G.x, sp.y - G.y) > PED_DESPAWN_DIST;
     if (far) {
       if (DIALOG.person === p) closeDialog();
-      if (sp) { sp.nextAt = now + 4000 + Math.random() * 8000; }
+      if (sp) { sp.nextAt = now + 2500 + Math.random() * 3500; }
       removePerson(p, i);
     }
   }
