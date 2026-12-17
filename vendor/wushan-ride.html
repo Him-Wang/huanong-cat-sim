@@ -418,10 +418,16 @@ h2{font:600 29px/1.2 var(--serif);letter-spacing:.12em}
  </article>
 </dialog>
 <audio id="audio" preload="none" loop></audio>
-<div id="landing"><svg viewBox="0 0 66 48" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M1 43h64M6 39V24m54 15V24M3 22q8 1 13-5h5m24 0h5q5 6 13 5l-3 3H6zM20 21V12m26 9v-9M15 9q7 1 12-6h12q5 7 12 6l-3 3H18zM25 17h16m-20 9v16m24-16v16M11 29h5v6h-5zm39 0h5v6h-5zM26 42V30h14v12m-7-12v12M3 39h17m26 0h17"/></svg><strong>五山来信</strong><span id="prepare">正在展开三维校园</span></div>
-<style>#see,#overview,#film,#viewer{display:none!important}#landing{position:absolute;z-index:90;inset:0;background:radial-gradient(ellipse at 50% 13%,#426255,#122824);color:#fffbef;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:15px;text-align:center}
-#landing strong{font:600 34px var(--serif);letter-spacing:.22em;padding-left:.22em}#landing svg{width:77px;color:#e9cda1}#prepare{font-size:14px;letter-spacing:.15em;color:#f4e4bf;max-width:78%}
-#landing::after{content:"";margin-top:8px;height:1px;width:154px;background:linear-gradient(90deg,#eedbb900,#f5e6cc,#eedbb900);animation:stroke 1.25s ease-in-out infinite alternate}@keyframes stroke{to{transform:scaleX(.3);opacity:.25}}
+<div id="landing"><svg viewBox="0 0 66 48" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M1 43h64M6 39V24m54 15V24M3 22q8 1 13-5h5m24 0h5q5 6 13 5l-3 3H6zM20 21V12m26 9v-9M15 9q7 1 12-6h12q5 7 12 6l-3 3H18zM25 17h16m-20 9v16m24-16v16M11 29h5v6h-5zm39 0h5v6h-5zM26 42V30h14v12m-7-12v12M3 39h17m26 0h17"/></svg><strong>华农猫模拟器</strong><span id="prepare">正在展开三维校园…</span><span class="ld-sub">五山校区 · 真实三维地图</span></div>
+<style>#see,#overview,#film,#viewer{display:none!important}
+/* 华农猫模拟器：加载屏统一为纸色 + 墨绿 + 朱红印刷风格 */
+#landing{position:absolute;z-index:90;inset:0;background:var(--hg-paper,#f2ecde);color:var(--hg-ink,#0f241b);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;font-family:var(--hg-sans,"Microsoft YaHei","PingFang SC",sans-serif);padding:20px}
+#landing > svg{width:72px;color:var(--hg-forest,#1c4a35);filter:none;margin-bottom:4px}
+#landing strong{font-family:var(--hg-serif,"Noto Serif SC","Songti SC",serif);font-weight:900;font-size:clamp(30px,5.4vw,44px);letter-spacing:.06em;color:var(--hg-ink,#0f241b);padding:0}
+#prepare{font-size:15px;font-weight:600;letter-spacing:.1em;color:var(--hg-coral,#d54b3b);max-width:82%}
+#landing .ld-sub{font-size:11px;letter-spacing:.16em;color:rgba(15,36,27,.55);margin-top:2px}
+#landing::after{content:"";margin-top:12px;height:2px;width:120px;background:var(--hg-forest,#1c4a35);transform-origin:left center;animation:hgsweep 1.15s ease-in-out infinite alternate}
+@keyframes hgsweep{from{transform:scaleX(.25);opacity:.4}to{transform:scaleX(1);opacity:1}}
 </style><!-- Web client code
 MIT License
 
