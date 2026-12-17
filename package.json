@@ -1,8 +1,8 @@
-﻿{
+{
   "name": "huanong-cat-sim",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
-  "description": "华农猫模拟器 v2.4 — 真实华农五山校区 GTA 式开放世界猫游戏：升级/对白/砸墙留坑/专属公物/真实墙面点攀爬/经典与直立猫阵容",
+  "description": "华农猫模拟器 v2.5 — 真实华农五山校区 GTA 式开放世界猫游戏：毛绒猫阵容/升级/对白/砸墙留坑/专属公物/真实墙面点攀爬",
   "scripts": {
     "build": "node src/build.js"
   }

@@ -112,7 +112,7 @@ body.sim-mode .wash{display:none}
 .hg-cat-tab small{font-size:10px;font-weight:500;opacity:.62}
 .hg-cat-tab:hover{background:rgba(15,36,27,.07);color:var(--ink)}
 .hg-cat-tab.on{background:var(--ink);color:var(--paper)}
-.hg-start-footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:16px;font-size:10px;color:rgba(15,36,27,.42)}
+.hg-start-footer{display:flex;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding-top:16px;font-size:11px;line-height:1.5;color:rgba(15,36,27,.56)}
 
 /* ===== HUD ===== */
 .hg-panel{background:var(--panel);border:1px solid var(--line)}

@@ -6,15 +6,15 @@
 
 - **在线玩：** https://him-wang.github.io/huanong-cat-sim/
 - **仓库：** https://github.com/Him-Wang/huanong-cat-sim
-- **版本：** v2.4 · 单文件 `index.html`（约 30 MB，双击即可运行）
+- **版本：** v2.5 · 单文件 `index.html`（约 30 MB，双击即可运行）
 
-<p align="center"><img src="docs/loading.png" width="900" alt="v2.4 重做后的开场与加载界面：纸色背景、宋体大标题、墨绿猫咪舞台、统一进度条与选猫栏"></img></p>
+<p align="center"><img src="docs/loading.png" width="900" alt="v2.5 开场与加载界面：纸色背景、宋体大标题、墨绿猫咪舞台、统一进度条与选猫栏"></img></p>
 
 ---
 
 ## 二十秒上手
 
-1. 选一只猫、选猫模型（毛绒 / 方块）与季节，等校园加载完，点 **开始猫生**。
+1. 选一只猫与季节（猫模型固定为毛绒猫），等校园加载完，点 **开始猫生**。
 2. `WASD` 移动，`Shift` 冲刺，`空格` 跳（空中再按一次滑翔），贴墙按 `W` 攀爬。
 3. 走近发光标签按 `J` 拆东西；走近行人按 `T` 对话；靠近电动车按 `R` 上车。
 4. 按 `U` 花小鱼干升级四项能力。垃圾给你猫德和鱼干，拆公物涨通缉，校卫队会来抓你。
@@ -28,10 +28,10 @@
 | 01 | **zt家的蓝猫** | 圆滚滚、一爪顶俩 | 蓝灰毛 + 铜色眼（重新着色的贴图） |
 | 02 | 震惊虎斑 | 跑得最快，手也最欠 | 虎斑 |
 | 03 | 眯眼白猫 | 看得透，捡得也多 | 白猫 |
-| 04 | **奶猫** | 直立小猫，跳得最高 | 橘 / 奶油色、棕爪、绿眼，方块猫下为直立姿态 |
-| 05 | **转世虚拟猫** | 直立猫人，一爪很狠 | 白色直立猫人 + 黑点眼；方块猫带黑色描边 |
+| 04 | **奶猫** | 直立小猫，跳得最高 | 橘 / 奶油色、棕爪、绿眼（直立姿态） |
+| 05 | **转世虚拟猫** | 直立猫人，一爪很狠 | 白色直立猫人 + 黑点眼 |
 
-> 第 5 只是对 B 站 UP 主「转世虚拟猫」公开直立猫人形象的同人致敬，形象版权归原作者。毛绒猫模型沿用原骨骼的坐姿动画，"直立"在方块猫下才完整成立。
+> 五只猫共用同一只毛绒猫模型（Vuena，CC0），外观差异来自重新着色/重绘的贴图。第 5 只是对 B 站 UP 主「转世虚拟猫」公开直立猫人形象的同人致敬，形象版权归原作者，本项目未声明获得授权、不商用也不接受打赏，如原作者提出异议会移除相关形象。毛绒猫模型沿用原骨骼的坐姿动画，"直立"通过抬高身体 + 轻微后仰近似，并非专门的站立骨架。
 
 <p align="center"><img src="docs/gameplay.png" width="560" alt="华农牌坊前的第三人称游戏画面：小地图、差事、可拆物标签与能力按钮"></p>
 
@@ -84,7 +84,7 @@
 - `R` 上车，`W` 加速、`S` 刹车、`A/D` 转向、`Shift` 加电；电量独立，停车回电，空电仍有 22–25 km/h 助力。
 - 通缉到 3–4 星会有校卫队无人机攻击你；跑远并切断视线可甩掉。生命归零会被抓、扣鱼干猫德并押到站点。
 
-<p align="center"><img src="docs/scooter.png" width="900" alt="骑小蓝电动车的猫眼视角，显示电量、速度与车名"></p>
+<p align="center"><img src="docs/scooter.png" width="900" alt="骑小蓝电动车的画面，显示电量、速度与车名"></p>
 
 ---
 
@@ -116,7 +116,7 @@
 
 ## 实测记录
 
-在 Edge 自动化环境中验证过的关键行为：
+下面这些行为最初在 Edge 自动化环境中逐项验证过。仓库自带一个公开可复跑的冒烟脚本：`python tools/qa-smoke.py`（需要 Python Playwright 与 Edge/Chromium，脚本会自己起本地静态服务器并加载 `index.html?debug=1`）。页面默认不挂载调试接口 `window.__hg`，只有 URL 带 `?debug=1` 时才会暴露，供自动化复测使用。
 
 - **攀爬**：确定性单步下，牌坊侧墙从 0.23 m 爬到 11.09 m 墙顶并 `roof=true`，屋顶可站立行走；跳下后滑翔 `vz` 稳定 -1.15 m/s。14 个地标中 8 个找到墙的地点 **8/8 都成功翻上屋顶**（另 4 处 26 m 内无合适墙面点）。
 - **命中顿帧**：砸专属公物 `hitStop=0.085`，顿帧内按 `W` 位移 0.000，结束后恢复。
@@ -145,7 +145,8 @@
 
 ```bash
 node src/build.js        # 由 vendor + assets + src 打包出单文件 index.html
-python -m http.server 8124   # 或本地起个静态服务器
+python -m http.server 8124   # 或本地起个静态服务器；调试接口用 http://localhost:8124/?debug=1
+python tools/qa-smoke.py     # 可选：冒烟复测（需 Python Playwright）
 ```
 
 ```
@@ -155,16 +156,19 @@ src/
   ui.html · ui.css          统一设计系统：开场、加载、HUD、面板、手机适配
   build.js                  打包脚本（仅 Node 内置模块）
 assets/                     猫模型、车 / 人模型解析、道具与碎片、屋顶 / 墙面数据
-vendor/wushan-ride.html     校园地图引擎（GPLv3，来自 SCAU Four Seasons）
+vendor/wushan-ride.html     校园网页引擎（MIT，来自 SCAU Four Seasons）
+tools/                      离线数据提取脚本（墙面 / 屋顶）与 qa-smoke.py 冒烟脚本
 docs/                       配图
 ```
 
 ## 致谢与许可
 
-仓库以 **GPL-3.0** 发布（见 [LICENSE](LICENSE)），因为内嵌了 GPLv3 的校园引擎与模型。
+仓库整体以 **GPL-3.0** 发布（见 [LICENSE](LICENSE)）：上游 SCAU Four Seasons 的 Blender 建模脚本是 GPL-3.0-only，本项目内嵌了由其生成的校园场景数据；MIT 与 GPL-3.0 兼容，允许再分发时采用 GPL-3.0。被内嵌的**校园网页客户端本身是 MIT**（不是 GPLv3），其 MIT 版权声明原样保留在 `vendor/wushan-ride.html` 中。
 
-- 校园地图 / 引擎、原版小蓝与行人模型：[KevinYoung-Kw/scau-four-seasons](https://github.com/KevinYoung-Kw/scau-four-seasons)（GPLv3）
+- 校园地图 / 网页引擎、原版小蓝与行人模型：[KevinYoung-Kw/scau-four-seasons](https://github.com/KevinYoung-Kw/scau-four-seasons)（网页客户端 MIT；Blender 建模脚本 GPL-3.0-only）
+  - 地图数据 © OpenStreetMap contributors（ODbL 1.0）；建筑补充数据 Shi 等 East Asian Buildings（CC BY 4.0）/ Overture Maps；地形参考 Copernicus WorldDEM-30 / GEDTM30；天空与材质 Poly Haven（CC0）；环境人物参考 Mint（CC0）。完整署名见 [THIRD_PARTY.md](THIRD_PARTY.md)，并显示在开场页页脚。
 - 毛绒猫模型：Vuena，[free-low-poly-animals-cc0](https://github.com/Vuena/free-low-poly-animals-cc0)（CC0）
-- 方块猫模型：kernelCAD，[house-cat](https://kernelcad.com/catalog/characters/house-cat/)（CC0 1.0）
 - Three.js / GLTFLoader / SkeletonUtils（MIT）
-- 完整第三方清单见 [THIRD_PARTY.md](THIRD_PARTY.md)
+- 完整第三方清单与改动说明见 [THIRD_PARTY.md](THIRD_PARTY.md)
+
+> 本项目是非官方同人作品，与华南农业大学官方、Rockstar Games 均无关，未使用其徽标或素材；"转世虚拟猫"形象版权归原作者，本项目未声明获得授权，不商用、不接受打赏。

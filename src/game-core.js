@@ -1,5 +1,5 @@
 /* 华农猫模拟器 · v2 游戏层（从零重写的控制/相机/碰撞/渲染同步）
-   保留：真实校园 3D 引擎与地图、Vuena/kernelCAD 猫模型、低多边形道具模型。
+   保留：真实校园 3D 引擎与地图、Vuena 毛绒猫模型、低多边形道具模型。
    重写：输入、角色控制器、相机、碰撞、物理、渲染调度、HUD、关卡、通缉/差事。 */
 (function () {
 'use strict';
@@ -12,8 +12,9 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 function angleDiff(a, b) { return ((a - b + 540) % 360) - 180; }
 function safeNum(n, d) { return (typeof n === 'number' && isFinite(n)) ? n : d; }
 
-/* 手机/高分屏不再按 2x/3x 渲染——先保顺滑，再由引擎自己自适应画质。
-   1.25 与校园引擎移动档的 1.26 密度对齐，猫和道具不会比地图更糊。 */
+/* 手机/高分屏不按 2x/3x 渲染，先保顺滑：校园引擎内部直接读 window.devicePixelRatio，
+   这里把全局值封顶到 1.25（手机 1.0），与引擎移动档的 1.26 密度对齐，猫和道具不会比地图更糊。
+   猫渲染器（Three.js）不再读全局 devicePixelRatio，而是在创建时显式传入 HG_DPR。 */
 /* 手机模式根据窗口宽窄/竖屏自动切换，不需要单独的入口页。 */
 var HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
 var HG_DPR = HG_MOBILE ? 1.0 : 1.25;
@@ -2627,7 +2628,7 @@ function buildRoster() {
   });
   var heroCv = $('hgHeroCat');
   if (heroCv && window.Cat3D && Cat3D.CatRenderer) {
-    landingRends.push({ cv: heroCv, coat: G.cat, renderer: new Cat3D.CatRenderer(heroCv, { lod: 1 }) });
+    landingRends.push({ cv: heroCv, coat: G.cat, renderer: new Cat3D.CatRenderer(heroCv, { lod: 1, pixelRatio: HG_DPR }) });
   }
   updateStats();
 }
@@ -2649,7 +2650,7 @@ function buildSelectors() {
       G.model = m[0];
       var all = mo.querySelectorAll('.hg-pick-opt');
       for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === b);
-      toast('猫模型：' + m[1] + (m[0] === 'plush' ? ' · 写实绒毛' : ' · 低多边形方块'));
+      toast('猫模型：' + m[1] + ' · 写实绒毛');
     };
     mo.appendChild(b);
   });
@@ -3066,7 +3067,7 @@ function boot() {
   setStartEnabled(false);
   /* 渲染器必须在覆盖层校准时创建；先创建基础猫渲染器。 */
   if (window.Cat3D && Cat3D.CatRenderer) {
-    catRenderer = new Cat3D.CatRenderer($('catLayer'));
+    catRenderer = new Cat3D.CatRenderer($('catLayer'), { pixelRatio: HG_DPR });
     window.__hgMainRenderer = catRenderer;
   }
   if (window.CatChaos && catRenderer) {
@@ -3089,9 +3090,10 @@ function boot() {
 }
 
 /* ============================================================
-   17. 调试测试接口（不参与游戏逻辑）
+   17. 调试测试接口（不参与游戏逻辑；默认不挂载，URL 加 ?debug=1 才暴露给自动化）
    ============================================================ */
-window.__hg = {
+var HG_DEBUG = /[?&]debug=1(?:&|$)/.test(location.search);
+if (HG_DEBUG) window.__hg = {
   state: function () {
     return {
       x: G.x, y: G.y, z: G.z, yaw: G.yaw, camYaw: G.camYaw, view: G.view,
