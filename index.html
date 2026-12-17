@@ -1698,7 +1698,7 @@ async function openWorld(canvas){
    first+=cell.n;return cell;
   });
   if(first*14!=packed.length)throw Error('Unexpected cell size');
-  meshes.push({vao,cells,level,id});
+  return {vao,cells,level,id};
  }
  // 华农猫模拟器：并行解码。原来串行 await 让 life(4.8MB) 要等前 6 个全解完才开始，
  // 现在是 11 个网格同时解压解码；decode 内部 await 之后才是同步的 WebGL 操作，
