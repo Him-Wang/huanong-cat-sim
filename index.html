@@ -8155,6 +8155,17 @@ window.CAT_MODEL_DATA = {"credit":"Cat model: Vuena - Cute Pets & Wildlife (CC0)
       }
     }
 
+    /* 画质缩放：按 scale 降低覆盖层内部渲染分辨率，缓解集显/弱独显的显存压力。 */
+    setQuality(scale) {
+      if (this.disposed) return;
+      this.qScale = scale || 1;
+      try {
+        this.renderer.setPixelRatio(Math.min((this.opts.pixelRatio || 1) * this.qScale, 1.25));
+        this.lastW = -1; this.lastH = -1;   /* 强制下一次 resize 真正 setSize 生效 */
+        this.resize();
+      } catch (e) {}
+    }
+
     draw(o) {
       if (this.disposed) return;
       var gl = this.gl;
@@ -8923,12 +8934,13 @@ function safeNum(n, d) { return (typeof n === 'number' && isFinite(n)) ? n : d; 
    猫渲染器（Three.js）不再读全局 devicePixelRatio，而是在创建时显式传入 HG_DPR。 */
 /* 手机模式根据窗口宽窄/竖屏自动切换，不需要单独的入口页。 */
 var HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
-var HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+var HG_QUAL = 1;   /* 画质缩放系数：1 为原始，<1 降低校园与猫覆盖层渲染分辨率，用于弱显卡防卡顿/掉上下文 */
+var HG_DPR = (HG_MOBILE ? 1.0 : 1.25) * HG_QUAL;
 function applyMobileMode() {
   HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
-  HG_DPR = HG_MOBILE ? 1.0 : 1.25;
+  HG_DPR = (HG_MOBILE ? 1.0 : 1.25) * HG_QUAL;
   document.body.classList.toggle('mobile-mode', HG_MOBILE);
-  VEHICLE_RENDER_DIST = HG_MOBILE ? 30 : 42;
+  VEHICLE_RENDER_DIST = Math.max(20, (HG_MOBILE ? 30 : 42) * (HG_QUAL < 1 ? 0.72 : 1));
   /* 标题字号交给 CSS 的 clamp/媒体查询统一管理，避免内联样式覆盖响应式布局。 */
 }
 try {
@@ -11953,10 +11965,61 @@ function frame(now) {
   if (now - G._fpsT > 1000) {
     G.fps = Math.round(G._fpsN * 1000 / (now - G._fpsT));
     G._fpsT = now; G._fpsN = 0;
+    /* 弱显卡防卡顿：FPS 持续偏低时自动降一次画质（一次性、不振荡）。 */
+    if (G.running && G.fps > 0) {
+      if (G.fps < 24) G._low = (G._low || 0) + 1; else if (G.fps > 50) G._low = 0;
+      if (G._low >= 3 && HG_QUAL > 0.7) { hgSetQuality(0.7); G._low = 0; }
+    }
   }
   update(dt, now);
 }
 function accountArrest() {}
+
+/* ============================================================
+   16b. 自适应画质 + WebGL 上下文丢失恢复（弱显卡防“地面消失/卡死”）
+   ============================================================ */
+function hgSetQuality(q, silent) {
+  if (HG_QUAL === q) return;
+  HG_QUAL = q;
+  applyMobileMode();
+  try {
+    var cr = window.campusRenderer;
+    if (cr) {
+      if (typeof cr.setPixelRatio === 'function') cr.setPixelRatio(window.devicePixelRatio);
+      else if (typeof cr.resize === 'function') cr.resize();
+    }
+    window.dispatchEvent(new Event('resize'));
+  } catch (e) {}
+  try { if (catRenderer && catRenderer.setQuality) catRenderer.setQuality(q); } catch (e) {}
+  if (!silent && q < 1 && typeof toast === 'function') toast('显卡压力较大，已自动降低画质以保证流畅');
+}
+function hgSetupGlResilience() {
+  var world = $('world'), catc = $('catLayer');
+  function bind(canvas, kind) {
+    if (!canvas || canvas._hgBound) return; canvas._hgBound = 1;
+    canvas.addEventListener('webglcontextlost', function (ev) {
+      ev.preventDefault();
+      G.glLost = kind;
+      if (kind === 'campus') G.running = false;
+      else if (kind === 'cat' && catRenderer) catRenderer.ready = false;
+      if (typeof toast === 'function') toast(kind === 'campus' ? '显卡画面中断，正在尝试恢复；若长时间无画面请刷新页面' : '猫渲染已降级，不影响校园画面');
+      try {
+        var gl = (kind === 'campus' && window.campusRenderer && window.campusRenderer.gl) ? window.campusRenderer.gl
+               : (kind === 'cat' && catRenderer ? catRenderer.gl : null);
+        if (gl && gl.getExtension) { var ext = gl.getExtension('WEBGL_lose_context'); if (ext && ext.forceContextRestore) setTimeout(function () { try { ext.forceContextRestore(); } catch (e) {} }, 1200); }
+      } catch (e) {}
+    }, false);
+    canvas.addEventListener('webglcontextrestored', function () {
+      G.glLost = null;
+      if (kind === 'campus') {
+        G.running = true;
+        try { if (window.campusRenderer && typeof window.campusRenderer.resize === 'function') window.campusRenderer.resize(); } catch (e) {}
+        if (typeof toast === 'function') toast('显卡画面已恢复');
+      } else if (catRenderer) { catRenderer.ready = true; }
+    }, false);
+  }
+  bind(world, 'campus'); bind(catc, 'cat');
+}
 function boot() {
   G.baseZ = 0;
   applyMobileMode();
@@ -11987,6 +12050,7 @@ function boot() {
       G.engineReady = true;
       engineCanvas = $('world');
       installRenderHook();
+      try { hgSetupGlResilience(); } catch (e) {}
       setStartEnabled(true);
       return;
     }
@@ -12063,6 +12127,8 @@ if (HG_DEBUG) window.__hg = {
   },
   hurt: playerHurt,
   setUpright: function (v) { G.upright = (v === null ? null : !!v); },
+  quality: function () { return { hgQual: HG_QUAL, dpr: window.devicePixelRatio, glLost: G.glLost || null, fps: G.fps, engineCanvas: !!engineCanvas }; },
+  setQuality: function (q) { hgSetQuality(q, false); },
   setModel: function (m) { if (m === 'plush') G.model = m; },
   vehicles: function () {
     return VEHICLES.map(function (v) {

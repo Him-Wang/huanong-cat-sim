@@ -203,6 +203,17 @@
       }
     }
 
+    /* 画质缩放：按 scale 降低覆盖层内部渲染分辨率，缓解集显/弱独显的显存压力。 */
+    setQuality(scale) {
+      if (this.disposed) return;
+      this.qScale = scale || 1;
+      try {
+        this.renderer.setPixelRatio(Math.min((this.opts.pixelRatio || 1) * this.qScale, 1.25));
+        this.lastW = -1; this.lastH = -1;   /* 强制下一次 resize 真正 setSize 生效 */
+        this.resize();
+      } catch (e) {}
+    }
+
     draw(o) {
       if (this.disposed) return;
       var gl = this.gl;
