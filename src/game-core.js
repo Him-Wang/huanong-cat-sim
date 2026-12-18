@@ -18,6 +18,7 @@ function safeNum(n, d) { return (typeof n === 'number' && isFinite(n)) ? n : d; 
 /* 手机模式根据窗口宽窄/竖屏自动切换，不需要单独的入口页。 */
 var HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
 var HG_QUAL = 1;   /* 画质缩放系数：1 为原始，<1 降低校园与猫覆盖层渲染分辨率，用于弱显卡防卡顿/掉上下文 */
+try { var _q = parseFloat(localStorage.getItem('hgQual')); if (_q >= 0.4 && _q <= 1) HG_QUAL = _q; } catch (e) {}
 var HG_DPR = (HG_MOBILE ? 1.0 : 1.25) * HG_QUAL;
 function applyMobileMode() {
   HG_MOBILE = window.innerWidth <= 900 || window.innerHeight > window.innerWidth;
@@ -4028,6 +4029,7 @@ function update(dt, now) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  G._lastTick = now;
   if (!G.running) { G.lastFrame = now; return; }
   var dt = Math.min(0.05, Math.max(0, (now - G.lastFrame) / 1000));
   G.lastFrame = now;
@@ -4113,6 +4115,7 @@ function boot() {
       try { var ac = window._hgAC; if (ac && ac.state === 'running') ac.suspend(); } catch (e) {}
     } else {
       try { var ac2 = window._hgAC; if (ac2 && ac2.state === 'suspended') ac2.resume(); } catch (e) {}
+      G._lastTick = performance.now(); /* 回到前台重置看门狗计时，避免误判卡死 */
     }
   });
   document.title = '华农猫模拟器 · SCAU 开放世界';
@@ -4147,6 +4150,43 @@ function boot() {
     setTimeout(wait, 160);
   })();
   requestAnimationFrame(frame);
+  /* 卡死看门狗：主循环 6 秒无响应（渲染挂起/长 GC/显卡假死）弹出恢复面板。
+     后台标签不计时（visibilitychange 回到前台时重置计时）。 */
+  (function watchdog() {
+    var freeze = $('hgFreeze'), countEl = $('hgFreezeCount'), autoT = null, left = 15;
+    function doReload(low) {
+      if (low) try { HG_QUAL = 0.55; } catch (e) {}
+      try { localStorage.setItem('hgQual', String(HG_QUAL)); } catch (e) {}
+      location.reload();
+    }
+    function showFreeze() {
+      if (freeze.classList.contains('on')) return;
+      freeze.classList.add('on');
+      left = 15;
+      countEl.textContent = left + ' 秒后自动刷新';
+      autoT = setInterval(function () {
+        left--;
+        if (left <= 0) { clearInterval(autoT); location.reload(); return; }
+        countEl.textContent = left + ' 秒后自动刷新';
+      }, 1000);
+    }
+    $('hgFreezeReload').onclick = function () { clearInterval(autoT); doReload(false); };
+    $('hgFreezeLow').onclick = function () { clearInterval(autoT); doReload(true); };
+    setInterval(function () {
+      if (document.hidden || !G.started) return;
+      if (performance.now() - (G._lastTick || 0) > 6000) showFreeze();
+    }, 2000);
+    /* 开场加载超时：45 秒还没加载完也给一个手动重试入口。 */
+    setTimeout(function () {
+      if (!G.engineReady && !freeze.classList.contains('on')) {
+        var btn = $('hgStartBtn');
+        if (btn && btn.disabled) {
+          btn.disabled = false;
+          btn.textContent = '加载超时，点击重试';
+        }
+      }
+    }, 45000);
+  })();
 }
 
 /* ============================================================

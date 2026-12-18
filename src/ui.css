@@ -20,6 +20,28 @@ body{font-family:var(--sans);color:var(--txt);-webkit-font-smoothing:antialiased
 button{font:inherit;border:0;cursor:pointer}
 body.hg-grabbing #world{cursor:grabbing}
 
+/* ===== 卡死恢复面板 ===== */
+.hg-freeze{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;
+  background:rgba(6,10,24,.92);backdrop-filter:blur(6px)}
+.hg-freeze.on{display:flex}
+.hg-freeze-inner{display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:34px 44px;background:var(--indigo);border:1px solid var(--gold);
+  box-shadow:0 0 60px rgba(0,0,0,.5),0 0 30px rgba(255,217,102,.06);text-align:center;max-width:88vw}
+.hg-freeze-inner b{font:900 24px var(--serif);color:var(--gold);letter-spacing:.06em;
+  text-shadow:0 0 16px rgba(255,217,102,.25)}
+.hg-freeze-inner span{font-size:12px;color:var(--muted);line-height:1.6}
+.hg-freeze-eye{width:44px;height:44px;border-radius:50%;border:2px solid var(--gold);
+  position:relative;margin-bottom:4px;animation:hgFreezePulse 1.6s ease-in-out infinite}
+.hg-freeze-eye:before{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;
+  margin:-6px 0 0 -6px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px rgba(255,217,102,.5)}
+@keyframes hgFreezePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,217,102,.25)}50%{box-shadow:0 0 0 10px rgba(255,217,102,0)}}
+.hg-freeze-btns{display:flex;gap:10px;margin-top:8px}
+.hg-freeze-btns button{padding:11px 22px;border:1px solid var(--gold);
+  background:rgba(255,217,102,.12);color:var(--gold);font:700 13px var(--sans);letter-spacing:.08em;
+  cursor:pointer;transition:background .15s}
+.hg-freeze-btns button:hover{background:rgba(255,217,102,.22)}
+#hgFreezeCount{font:600 11px var(--sans);color:var(--muted-2);font-style:normal;margin-top:4px}
+
 /* 进入游戏后隐藏校园引擎自带界面 */
 body.sim-mode header, body.sim-mode #season, body.sim-mode main, body.sim-mode #deck,
 body.sim-mode #instruments, body.sim-mode #guide, body.sim-mode #credits, body.sim-mode #pins,
