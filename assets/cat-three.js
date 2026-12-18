@@ -23,6 +23,119 @@
     return shadowTex;
   }
   var BASE_CLIP_NAMES = ['idle', 'idle_alt', 'walk', 'run', 'jump', 'eat', 'sit', 'sleep', 'attack', 'call', 'hit', 'death'];
+  var _tmpEuler = new THREE.Euler();
+  var _tmpQuat = new THREE.Quaternion();
+  function mulX(bone, ang) {
+    if (!bone || !ang) return;
+    _tmpEuler.set(ang, 0, 0, 'XYZ');
+    _tmpQuat.setFromEuler(_tmpEuler);
+    bone.quaternion.multiply(_tmpQuat);
+  }
+
+  /* ============================================================
+   * No.11 奶猫（奶氏家族）程序化建模：奶油黄梨形胖猫
+   * 局部坐标：X 右、Y 前、Z 上，原点在脚底中心；挂在 tilt 下复用朝向/倾斜。
+   * ============================================================ */
+  function buildNaimao() {
+    var g = new THREE.Group();
+    var matBody = new THREE.MeshStandardMaterial({ color: 0xf6d069, roughness: 0.82, metalness: 0.0 });
+    var matDeep = new THREE.MeshStandardMaterial({ color: 0xeec04f, roughness: 0.84, metalness: 0.0 });
+    var matEarIn = new THREE.MeshStandardMaterial({ color: 0xdfa23a, roughness: 0.88, metalness: 0.0 });
+    var matEye = new THREE.MeshStandardMaterial({ color: 0xd3dc95, roughness: 0.42, metalness: 0.0 });
+    var matPupil = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.22, metalness: 0.0 });
+    var matMouth = new THREE.MeshStandardMaterial({ color: 0x6a5224, roughness: 0.6, metalness: 0.0 });
+
+    function mesh(geo, mat) { var m = new THREE.Mesh(geo, mat); m.frustumCulled = false; return m; }
+
+    /* 梨形身体：车削轮廓，底部圆鼓、胸口收窄、头顶圆滑。 */
+    var prof = [
+      [0.05, 0.012], [0.19, 0.045], [0.275, 0.15], [0.30, 0.285], [0.278, 0.42],
+      [0.232, 0.545], [0.192, 0.645], [0.138, 0.725], [0.062, 0.765], [0.0, 0.778]
+    ].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+    var bodyGeo = new THREE.LatheGeometry(prof, 28);
+    bodyGeo.rotateX(Math.PI / 2);
+    var body = mesh(bodyGeo, matBody);
+    body.scale.set(1, 1.04, 1);
+    g.add(body);
+
+    /* 耳朵：圆润三角，略外倾，内耳深橙黄。 */
+    var earGeo = new THREE.ConeGeometry(0.088, 0.17, 12);
+    earGeo.rotateX(Math.PI / 2);
+    earGeo.scale(1, 0.55, 1);
+    var earInGeo = new THREE.ConeGeometry(0.048, 0.105, 10);
+    earInGeo.rotateX(Math.PI / 2);
+    earInGeo.scale(1, 0.5, 1);
+    [-1, 1].forEach(function (sgn) {
+      var eg = new THREE.Group();
+      eg.position.set(sgn * 0.142, 0.015, 0.705);
+      eg.rotation.y = sgn * 0.30;
+      var e = mesh(earGeo, matBody); e.position.z = 0.075; eg.add(e);
+      var ei = mesh(earInGeo, matEarIn); ei.position.set(0, 0.03, 0.062); eg.add(ei);
+      g.add(eg);
+    });
+
+    /* 大眼睛：浅黄绿巩膜 + 大黑瞳，向外凸出。 */
+    var eyes = [];
+    [-1, 1].forEach(function (sgn) {
+      var eg = new THREE.Group();
+      eg.position.set(sgn * 0.088, 0.196, 0.566);
+      var white = mesh(new THREE.SphereGeometry(0.082, 18, 14), matEye);
+      white.scale.set(1, 0.82, 1);
+      eg.add(white);
+      var pupil = mesh(new THREE.SphereGeometry(0.045, 14, 12), matPupil);
+      pupil.position.set(sgn * 0.004, 0.056, -0.004);
+      pupil.scale.set(1, 0.75, 1);
+      eg.add(pupil);
+      g.add(eg);
+      eyes.push(eg);
+    });
+
+    /* 抿嘴微笑：一小段深色圆弧。 */
+    var mouthGeo = new THREE.TorusGeometry(0.052, 0.0052, 6, 14, Math.PI * 0.52);
+    mouthGeo.rotateZ(-Math.PI / 2 - Math.PI * 0.26);
+    mouthGeo.rotateX(Math.PI / 2);
+    var mouth = mesh(mouthGeo, matMouth);
+    mouth.position.set(0, 0.252, 0.492);
+    g.add(mouth);
+
+    /* 四条短腿 + 圆爪（三趾），按前左/前右/后左/后右保存用于摆腿动画。 */
+    var legs = {};
+    function makeLeg(sx, sy, sz, front) {
+      var lg = new THREE.Group();
+      lg.position.set(sx, sy, sz);
+      var legGeo = new THREE.CylinderGeometry(0.056, 0.066, 0.12, 12);
+      legGeo.rotateX(Math.PI / 2);
+      var leg = mesh(legGeo, matDeep);
+      leg.position.z = -0.06;
+      lg.add(leg);
+      var paw = mesh(new THREE.SphereGeometry(0.072, 14, 10), matBody);
+      paw.scale.set(1.02, 1.3, 0.62);
+      paw.position.set(0, 0.022, -0.132);
+      lg.add(paw);
+      for (var ti = -1; ti <= 1; ti++) {
+        var toe = mesh(new THREE.SphereGeometry(0.021, 10, 8), matDeep);
+        toe.position.set(ti * 0.034, 0.092, -0.152);
+        lg.add(toe);
+      }
+      return lg;
+    }
+    legs.FL = makeLeg(-0.135, 0.105, 0.172, true);
+    legs.FR = makeLeg(0.135, 0.105, 0.172, true);
+    legs.HL = makeLeg(-0.235, -0.055, 0.135, false);
+    legs.HR = makeLeg(0.235, -0.055, 0.135, false);
+    g.add(legs.FL); g.add(legs.FR); g.add(legs.HL); g.add(legs.HR);
+
+    /* 短粗小尾巴：从屁股后面翘起。 */
+    var tailGeo = new THREE.TorusGeometry(0.115, 0.040, 8, 14, Math.PI * 0.82);
+    tailGeo.rotateZ(-Math.PI * 0.15);
+    tailGeo.rotateY(Math.PI / 2);
+    var tail = mesh(tailGeo, matDeep);
+    tail.position.set(0.16, -0.255, 0.145);
+    g.add(tail);
+
+    g.userData = { body: body, eyes: eyes, legs: legs };
+    return g;
+  }
 
   function loadTextures() {
     if (texPromise) return texPromise;
@@ -106,6 +219,9 @@
       this.pivot = new THREE.Group();
       this.holder.add(this.tilt);
       this.tilt.add(this.pivot);
+      this.naimao = buildNaimao();
+      this.naimao.visible = false;
+      this.tilt.add(this.naimao);
       this.scene.add(this.holder);
       // 模型导出坐标：Y 向上、+Z 向前。游戏世界：Z 向上、+Y 向前。
       // 直接给出基变换：X→-X，Y→+Z，Z→+Y，避免欧拉角顺序把猫翻过去。
@@ -145,7 +261,9 @@
       // 使用 LOD0 或 LOD1，另一个隐藏
       var hideName = this.lod ? 'cat_LOD0' : 'cat_LOD1';
       var showName = this.lod ? 'cat_LOD1' : 'cat_LOD0';
+      this.bones = {}; this.restQ = {};
       this.model.traverse(function (obj) {
+        if (obj.isBone) { self.bones[obj.name] = obj; self.restQ[obj.name] = obj.quaternion.clone(); }
         if (obj.name === hideName) obj.visible = false;
         if (obj.isSkinnedMesh) {
           obj.frustumCulled = false;
@@ -239,38 +357,59 @@
         this.coatIndex = ci;
         this._setCoatTextures(ci);
       }
-      this.pivot.visible = !o.hideCat;
+      var isNaimao = (ci === 4);
+      this.pivot.visible = !o.hideCat && !isNaimao;
+      if (this.naimao) this.naimao.visible = isNaimao && !o.hideCat;
 
       var speed = Math.abs(o.speed || 0);
       var coatMeta = global.Cat3D.COATS && global.Cat3D.COATS[ci];
       var isUpright = (o.upright === null || o.upright === undefined)
         ? !!(coatMeta && coatMeta.upright) : !!o.upright;
-      var name = 'idle';
-      if (o.air) name = 'jump';
-      else if (o.attack) name = 'attack';
-      else if (speed > 0.06) {
-        if (o.sprint || speed > 0.86) name = 'run'; else name = 'walk';
-      } else if (isUpright) name = 'sit';
-      else name = 'idle';
+      var climbing = !!o.climbing;
+      if (!isNaimao) {
+        var name = 'idle';
+        if (climbing) name = 'walk';
+        else if (o.air) name = 'jump';
+        else if (o.attack) name = 'attack';
+        else if (isUpright) name = 'sit';   // 直立时躯干用坐立姿态，四肢由程序化步态补足
+        else if (speed > 0.06) {
+          if (o.sprint || speed > 0.86) name = 'run'; else name = 'walk';
+        }
 
-      this._setAction(name, name === 'jump' || name === 'attack' ? 0.08 : 0.16);
-      // 动作速度跟随移动速度
-      if (this.currentAction) {
-        if (name === 'walk') this.currentAction.timeScale = Math.max(0.55, Math.min(1.8, 0.7 + speed * 1.8));
-        else if (name === 'run') this.currentAction.timeScale = Math.max(0.7, Math.min(1.7, 0.65 + speed * 1.3));
-        else this.currentAction.timeScale = 1;
+        this._setAction(name, name === 'jump' || name === 'attack' ? 0.08 : 0.16);
+        // 动作速度跟随移动速度
+        if (this.currentAction) {
+          if (climbing) this.currentAction.timeScale = 0.55;
+          else if (name === 'walk') this.currentAction.timeScale = Math.max(0.55, Math.min(1.8, 0.7 + speed * 1.8));
+          else if (name === 'run') this.currentAction.timeScale = Math.max(0.7, Math.min(1.7, 0.65 + speed * 1.3));
+          else this.currentAction.timeScale = 1;
+        }
+        if (this.mixer) this.mixer.update(dt);
+        this._poseLimbs(o, isUpright, climbing, speed);
+      } else if (this.naimao) {
+        this._animateNaimao(o, speed, climbing, isUpright, dt);
       }
-      if (this.mixer) this.mixer.update(dt);
 
       // 位置 / 朝向 / 倾斜
       var p = o.position || [0, 0, 0];
-      this.holder.position.set(p[0], p[1], p[2]);
+      var standing = isUpright && !o.air && !o.attack && !climbing;
+      var waddle = 0, bounce = 0;
+      if (standing && speed > 0.06) {
+        var wp = o.gait || 0;
+        waddle = Math.sin(wp) * 0.11;                 // 左右摇摆
+        bounce = Math.abs(Math.sin(wp)) * 0.045;      // 小碎步起伏
+      }
+      this.holder.position.set(p[0], p[1], p[2] + bounce);
       this.holder.rotation.z = -(o.yaw || 0) * PIE;
-      this.tilt.rotation.x = (o.tilt || 0) + (o.sprint ? -0.055 : 0);
-      /* 毛绒猫直立：抬高身体 + 轻微后仰，比原来的坐姿更像站立 */
-      var standUp = isUpright && !o.air && !o.attack;
-      this.tilt.rotation.x += standUp ? -0.16 : 0;
-      this.holder.scale.set(standUp ? 1.06 : 1, standUp ? 1.12 : 1, standUp ? 1.05 : 1);
+      if (climbing) {
+        /* 贴墙攀爬：身体竖起、肚皮朝墙、头朝上。 */
+        this.tilt.rotation.x = 1.15;
+        this.tilt.rotation.y = 0;
+      } else {
+        this.tilt.rotation.x = (o.tilt || 0) + (o.sprint ? -0.055 : 0) + (standing ? (-0.12 - speed * 0.06) : 0);
+        this.tilt.rotation.y = waddle;
+      }
+      this.holder.scale.set(standing ? 1.06 : 1, standing ? 1.12 : 1, standing ? 1.05 : 1);
       // 接触阴影由 2D 层（#catShadow）画，Three 层不再重复画
       var sc = 1.0;
       if (ci === 0) sc = 1.04;       // zt家的蓝猫
@@ -287,6 +426,73 @@
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
 
       r.render(this.scene, this.camera);
+    }
+
+    /* 奶猫（No.11）程序化动画：呼吸、眨眼、小碎步摆腿、跳跃收腿。 */
+    _animateNaimao(o, speed, climbing, isUpright, dt) {
+      var nm = this.naimao, ud = nm.userData;
+      var t = o.time || (performance.now() / 1000);
+      var gait = o.gait || 0;
+      var movingF = speed > 0.06 && !climbing && !o.air;
+      var bounce = movingF ? Math.abs(Math.sin(gait)) * 0.05 : 0;
+      var breathe = Math.sin(t * 2.0);
+      nm.position.z = bounce + (movingF ? 0 : breathe * 0.006);
+      nm.rotation.z = movingF ? Math.sin(gait) * 0.05 : 0;   // 轻微左右晃
+      if (ud.body) ud.body.scale.set(1 + (movingF ? 0 : breathe * 0.008), 1.04, 1);
+      if (ud.eyes) {
+        var blink = (Math.sin(t * 0.83 + 1.3) > 0.985) ? 0.12 : 1;
+        for (var ei = 0; ei < ud.eyes.length; ei++) ud.eyes[ei].scale.z = blink;
+      }
+      if (ud.legs) {
+        var L = ud.legs;
+        var sw = movingF ? Math.sin(gait) * 0.55 : 0;
+        var sw2 = movingF ? Math.sin(gait + Math.PI) * 0.55 : 0;
+        L.FL.rotation.x = sw;
+        L.FR.rotation.x = sw2;
+        L.HL.rotation.x = sw2 * 0.85;
+        L.HR.rotation.x = sw * 0.85;
+        if (o.air) {
+          var tuck = o.air > 0 ? -0.5 : 0.35;
+          L.FL.rotation.x = tuck; L.FR.rotation.x = tuck;
+          L.HL.rotation.x = tuck * 0.7; L.HR.rotation.x = tuck * 0.7;
+        }
+      }
+      if (o.attack) {
+        var k = 0.12;
+        nm.rotation.y = Math.sin(t * 26) * k * 0.4;
+        nm.scale.setScalar(1 + Math.abs(Math.sin(t * 18)) * 0.04);
+      } else {
+        nm.rotation.y = 0;
+        nm.scale.setScalar(1);
+      }
+    }
+
+    /* 覆盖层程序化步态：直立时把后腿从坐姿的盘腿改成伸直支撑，配合摆腿/摆臂。 */
+    _poseLimbs(o, isUpright, climbing, speed) {
+      if (!this.bones || !this.restQ || climbing || !isUpright) return;
+      var B = this.bones, RQ = this.restQ;
+      var gait = o.gait || 0;
+      var movingF = speed > 0.06;
+      var amp = movingF ? 0.52 : 0;
+      var sides = [['L', 1], ['R', -1]];
+      for (var i = 0; i < 2; i++) {
+        var s = sides[i][0], sg = sides[i][1];
+        var ph = gait + (sg < 0 ? Math.PI : 0);
+        var hu = B['BackUpperLeg_' + s];
+        if (hu && RQ['BackUpperLeg_' + s]) {
+          hu.quaternion.copy(RQ['BackUpperLeg_' + s]);
+          mulX(hu, 0.18 + Math.sin(ph) * amp);
+        }
+        var hl = B['BackLowerLeg_' + s];
+        if (hl && RQ['BackLowerLeg_' + s]) {
+          hl.quaternion.copy(RQ['BackLowerLeg_' + s]);
+          mulX(hl, movingF ? Math.max(0, Math.sin(ph + 1.1)) * 0.6 : 0.12);
+        }
+        var fu = B['FrontUpperLeg_' + s];
+        if (fu) mulX(fu, movingF ? Math.sin(ph + Math.PI) * 0.32 : 0);
+        var fl = B['FrontLowerLeg_' + s];
+        if (fl) mulX(fl, movingF ? 0.12 + Math.sin(ph + Math.PI) * 0.18 : 0);
+      }
     }
 
     dispose() {

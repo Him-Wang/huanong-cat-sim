@@ -148,6 +148,13 @@ body.sim-mode .wash{display:none}
 .hg-cash{display:flex;align-items:baseline;gap:9px;padding:5px 11px;background:var(--panel);border:1px solid var(--line)}
 .hg-cash span{font-size:10px;letter-spacing:.06em;color:var(--muted)}
 .hg-cash b{font:800 24px var(--sans);color:var(--gold);font-variant-numeric:tabular-nums}
+.hg-combo{display:none;align-items:baseline;gap:6px;padding:4px 11px;background:var(--panel);border:1px solid var(--gold);color:var(--gold);font:800 12px var(--sans);letter-spacing:.05em;font-variant-numeric:tabular-nums;animation:hgComboPop .18s ease-out}
+.hg-combo.on{display:flex}
+@keyframes hgComboPop{0%{transform:scale(.9);opacity:.5}100%{transform:scale(1);opacity:1}}
+.hg-buff{display:none;padding:4px 11px;background:var(--panel);border:1px solid var(--green);color:var(--green);font:700 11px var(--sans);letter-spacing:.05em}
+.hg-buff.on{display:block}
+.hg-parts{display:none;padding:4px 11px;background:var(--panel);border:1px solid var(--gold);color:var(--gold);font:700 11px var(--sans);letter-spacing:.05em}
+.hg-parts.on{display:block}
 .hg-upg-btn{padding:6px 12px;background:var(--forest);color:var(--paper);border:1px solid var(--line);font:700 12px var(--sans);letter-spacing:.06em;pointer-events:auto}
 .hg-upg-btn small{opacity:.6;font-size:9px;margin-left:4px}
 .hg-quit{padding:5px 11px;background:rgba(9,22,16,.7);color:var(--muted);border:1px solid var(--line);font-size:10px;letter-spacing:.1em;pointer-events:auto}
