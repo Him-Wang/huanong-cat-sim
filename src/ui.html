@@ -68,13 +68,24 @@
   <div class="bat-foot">共享电动车 · 电量</div>
 </div>
 
-<div id="hgMini" class="hg-panel">
+<div id="hgMini" class="hg-panel" title="点击查看大地图">
   <canvas id="hgMiniCanvas" width="368" height="368"></canvas>
   <div class="hg-mini-cap"><span>五山校区</span><b id="hgMiniPlace">华农牌坊</b></div>
   <div class="hg-vitals">
     <div class="hg-vital hp"><span id="hgHealthLabel">生命</span><span class="vt"><i id="hgHealthBar"></i></span></div>
     <div class="hg-vital st"><span id="hgStaminaLabel">体力</span><span class="vt"><i id="hgStaminaBar"></i></span></div>
   </div>
+</div>
+
+<!-- ============ 大地图 / 传送 ============ -->
+<div id="hgBigMap" class="hg-bigmap">
+  <div class="hg-bm-head">
+    <b>五山校区 · 大地图</b>
+    <span>点击地图上的传送点瞬移</span>
+    <button id="hgBigMapClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <canvas id="hgBigMapCanvas" width="1360" height="982"></canvas>
+  <div class="hg-bm-list" id="hgBigMapList"></div>
 </div>
 
 <div id="hgJoy"><i id="hgJoyKnob"></i></div>

@@ -38,9 +38,9 @@
    * ============================================================ */
   function buildNaimao() {
     var g = new THREE.Group();
-    var matBody = new THREE.MeshStandardMaterial({ color: 0xf6d069, roughness: 0.82, metalness: 0.0 });
-    var matDeep = new THREE.MeshStandardMaterial({ color: 0xeec04f, roughness: 0.84, metalness: 0.0 });
-    var matEarIn = new THREE.MeshStandardMaterial({ color: 0xdfa23a, roughness: 0.88, metalness: 0.0 });
+    var matBody = new THREE.MeshStandardMaterial({ color: 0xF2AD54, roughness: 0.82, metalness: 0.0 });
+    var matDeep = new THREE.MeshStandardMaterial({ color: 0xE89530, roughness: 0.84, metalness: 0.0 });
+    var matEarIn = new THREE.MeshStandardMaterial({ color: 0xD48020, roughness: 0.88, metalness: 0.0 });
     var matEye = new THREE.MeshStandardMaterial({ color: 0xd3dc95, roughness: 0.42, metalness: 0.0 });
     var matPupil = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.22, metalness: 0.0 });
     var matMouth = new THREE.MeshStandardMaterial({ color: 0x6a5224, roughness: 0.6, metalness: 0.0 });
@@ -357,7 +357,7 @@
         this.coatIndex = ci;
         this._setCoatTextures(ci);
       }
-      var isNaimao = (ci === 4);
+      var isNaimao = (ci === 3);
       this.pivot.visible = !o.hideCat && !isNaimao;
       if (this.naimao) this.naimao.visible = isNaimao && !o.hideCat;
 

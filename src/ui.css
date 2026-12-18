@@ -312,6 +312,28 @@ body.sim-mode .wash{display:none}
 .hg-vital.st .vt i{background:linear-gradient(90deg,var(--stamina-2),var(--stamina))}
 .hg-vital.st.ev .vt i{background:linear-gradient(90deg,#4A90D9,var(--blue))}
 
+/* 大地图 / 传送点 */
+#hgBigMap{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;padding:18px;
+  background:rgba(5,8,16,.9);backdrop-filter:blur(3px)}
+#hgBigMap.open{display:flex}
+.hg-bm-head{display:flex;align-items:center;gap:14px;color:var(--txt)}
+.hg-bm-head b{font-size:17px;letter-spacing:.1em;color:var(--gold)}
+.hg-bm-head span{font-size:11px;letter-spacing:.06em;color:var(--muted)}
+.hg-bm-head button{margin-left:8px;width:34px;height:34px;font-size:18px;line-height:1;
+  color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:50%;
+  cursor:pointer;display:flex;align-items:center;justify-content:center}
+.hg-bm-head button:active{background:var(--gold);color:#141021}
+#hgBigMapCanvas{width:min(92vw,86vh);max-width:900px;border:1px solid var(--line);
+  border-radius:6px;background:var(--starry-2);cursor:crosshair;touch-action:manipulation}
+.hg-bm-list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
+  max-width:min(92vw,900px);padding:0 10px 6px}
+.hg-bm-list button{padding:7px 14px;font-size:12px;font-weight:700;letter-spacing:.06em;
+  color:var(--txt);background:var(--panel);border:1px solid var(--line);
+  border-radius:16px;cursor:pointer}
+.hg-bm-list button small{display:block;font-size:8.5px;font-weight:400;color:var(--muted);letter-spacing:.04em}
+.hg-bm-list button:active{border-color:var(--gold);color:var(--gold)}
+
 /* 能力按钮 — 原神圆形按钮风格 */
 #hgAbilities{position:fixed;right:20px;bottom:20px;z-index:23;
   display:flex;align-items:flex-end;gap:7px;pointer-events:none}

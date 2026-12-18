@@ -77,7 +77,7 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, sprintExhausted: false, sprintRegenT: 0, stamina: 100,
-  climbing: false, gliding: false, onRoof: false, climbCd: 0, climbTop: 0, climbNx: 0, climbNy: 0, climbTx: 0, climbTy: 0,
+  climbing: false, gliding: false, onRoof: false,
   roofMap: null, wallMap: null, shakeT: 0, shakeMax: 0, shakeAmp: 0, hitStopT: 0,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   onFrog: false, pilot: false, planeGrounded: true, parts: { wing: false, engine: false, tail: false }, planeBuilt: false, frogFound: false,
@@ -231,64 +231,7 @@ function nearbyWalls(x, y) {
   }
   return out;
 }
-/* 真正的墙面攀爬：找面前 1.2m 内、朝向与来向相对的真实墙点，
-   用它的切线作为沿墙方向、它的顶高作为翻越高度。 */
-function findClimb(x, y, dx, dy) {
-  if (G.climbCd > 0 || G.onRoof || G.riding || G.pilot || G.onFrog) return null;
-  return findClimbRaw(x, y, dx, dy, G.z);
-}
-function findClimbRaw(x, y, dx, dy, zRef) {
-  if (!G.wallMap) return null;
-  var len = Math.hypot(dx, dy);
-  if (len < 0.05) return null;
-  dx /= len; dy /= len;
-  var idxs = nearbyWalls(x, y);
-  if (!idxs) return null;
-  var P = G.wallMap.pts, best = null, bestScore = -1e9;
-  for (var a = 0; a < idxs.length; a++) {
-    var i = idxs[a], wx = P[i * 5], wy = P[i * 5 + 1];
-    var tx = P[i * 5 + 2], ty = P[i * 5 + 3], top = P[i * 5 + 4];
-    var vx = wx - x, vy = wy - y, dist = Math.hypot(vx, vy);
-    if (dist > 2.4 || dist < 0.1) continue;
-    if (top < zRef + 1.0 || top > 60) continue;
-    // Wall must be in front of the cat and roughly facing it.
-    var fwd = (vx * dx + vy * dy) / dist;
-    if (fwd < 0.35) continue;
-    // Tangent must be perpendicular to the approach (a wall we walk into head-on).
-    var cross = Math.abs(tx * dy - ty * dx);
-    if (cross < 0.55) continue;
-    // Wall must be reachable: no walkable gap right in front of the wall point.
-    var score = cross * 2 - dist - Math.abs(top - zRef) * 0.05;
-    if (score > bestScore) {
-      bestScore = score;
-      // Outward normal = the side of the wall the cat is on.
-      var nx = ty, ny = -tx;
-      if ((x - wx) * nx + (y - wy) * ny < 0) { nx = -nx; ny = -ny; }
-      // nx,ny = outward normal (toward the cat). Tangent = (tx,ty).
-      best = { nx: nx, ny: ny, tx: tx, ty: ty, top: top, x: wx + nx * 0.46, y: wy + ny * 0.46, dist: dist };
-    }
-  }
-  return best;
-}
-function startClimb(w) {
-  if (!w) return;
-  /* 贴到真实墙面上：把猫放到墙点外侧 0.46m，留出身体厚度不穿模。 */
-  G.x = w.x; G.y = w.y;
-  G.climbing = true; G.climbNx = w.nx; G.climbNy = w.ny;
-  G.climbTx = w.tx; G.climbTy = w.ty;
-  G.climbTop = w.top; G.climbCd = 0;
-  G.grounded = false; G.onRoof = false; G.gliding = false; G.sprinting = false;
-  G.vx = 0; G.vy = 0; G.vz = 0;
-  G.yaw = ((Math.atan2(-w.nx, -w.ny) / RAD) % 360 + 360) % 360;
-}
-function leaveClimb(leap) {
-  if (!G.climbing) return;
-  var nx = G.climbNx, ny = G.climbNy;
-  G.climbing = false; G.climbCd = 0.28; G.climbTop = 0;
-  G.grounded = false;
-  if (leap) { G.vx = nx * 3.1; G.vy = ny * 3.1; G.vz = 3.0; }
-  else { G.vx = nx * 1.2; G.vy = ny * 1.2; G.vz = 0; }
-}
+/* 墙面点云仅用于建筑破坏系统（buildingHitProbe），不再用于攀爬。 */
 
 var engineCanvas = null;
 function engineAspect() {
@@ -552,7 +495,6 @@ function canMoveTo(x, y, zRef, dx, dy) {
    5. 相机
    ============================================================ */
 function isUprightNow() {
-  if (G.climbing) return true;
   if (G.upright === null || G.upright === undefined) return !!(COATS[G.cat] && COATS[G.cat].upright);
   return !!G.upright;
 }
@@ -595,16 +537,11 @@ function updateCamera(dt) {
     var want = G.camDist + G.camSprintKick;
     if (G.pilot) want *= 1.9;
     else if (G.onFrog) want = G.camDist * 1.45 + 0.4;
-    if (G.climbing) {
-      /* 攀爬时镜头固定在墙外侧开阔处（camYaw 已对准墙面），不做 2D 碰撞收缩，否则门洞/屋檐下会被压到 0。 */
-      G.camArm = lerp(G.camArm, want, Math.min(1, dt * 6));
-    } else {
-      var lim = cameraArmLimit(Math.max(G.camArm, want));
+    var lim = cameraArmLimit(Math.max(G.camArm, want));
+    if (G.camArm > lim) G.camArm = lim;
+    else {
+      G.camArm += (want - G.camArm) * Math.min(1, dt * 9);
       if (G.camArm > lim) G.camArm = lim;
-      else {
-        G.camArm += (want - G.camArm) * Math.min(1, dt * 9);
-        if (G.camArm > lim) G.camArm = lim;
-      }
     }
     G.camArm = clamp(G.camArm, 0.05, want);
   } else {
@@ -740,8 +677,8 @@ function renderOverlay(viewArg, cycleArg) {
     sun: [0.5, 0.3, 0.8],
     gait: G.gait,
     speed: (riding || G.pilot || G.onFrog) ? 0 : Math.min(1, spd / 4.2),
-    sprint: (riding || G.climbing || G.gliding || G.pilot || G.onFrog || !G.sprinting) ? 0 : 1,
-    air: (G.climbing || G.pilot || G.onFrog) ? 0 : (!G.grounded ? (G.vz > 0 ? 1 : -1) : 0),
+    sprint: (riding || G.gliding || G.pilot || G.onFrog || !G.sprinting) ? 0 : 1,
+    air: (G.pilot || G.onFrog) ? 0 : (!G.grounded ? (G.vz > 0 ? 1 : -1) : 0),
     tilt: (riding || G.pilot || G.onFrog) ? 0 : (!G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.18 : 0)),
     land: G.landT > 0 ? G.landT / 0.18 : 0,
     attack: !riding && !G.pilot && !G.onFrog && G.attackT > 0,
@@ -823,7 +760,6 @@ function updateMovement(dt) {
     inputX /= il; inputY /= il;
   }
   if (!G.riding && !G.pilot) {
-    if (G.climbCd > 0) G.climbCd = Math.max(0, G.climbCd - dt);
     if (!G.grounded) G.onRoof = false;
   }
 
@@ -865,54 +801,7 @@ function updateMovement(dt) {
     else if (throttle > 0.05) G.battery = Math.max(0, G.battery - 0.85 * dt);
     veh.battery = G.battery;
     G.stamina = Math.min(100, G.stamina + dt * 10 * effStaminaRegen());
-  } else if (G.climbing) {
-    /* 原神式贴墙：W/S 上下，A/D 沿墙横移；到屋顶翻上去，没体力就松爪。 */
-    var csu = effStaminaUse();
-    /* 攀爬时把镜头慢慢转到正面朝墙（相机落在墙外侧开阔处），避免被门洞/墙体夹住看不到猫。 */
-    var cyWant = ((Math.atan2(-G.climbNx, -G.climbNy) / RAD) % 360 + 360) % 360;
-    G.camYaw = ((G.camYaw + angleDiff(cyWant, G.camYaw) * Math.min(1, dt * 5)) % 360 + 360) % 360;
-    G.pitch = lerp(G.pitch, 12 * RAD, Math.min(1, dt * 2.5));
-    G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = false; G.sprinting = false; G.onRoof = false;
-    if (rawF > 0.1) { G.z += 1.9 * dt; G.stamina = Math.max(0, G.stamina - dt * 4.6 * csu); }
-    else if (rawF < -0.1) { G.z -= 2.4 * dt; G.stamina = Math.max(0, G.stamina - dt * 3.2 * csu); }
-    if (Math.abs(rawR) > 0.1) {
-      // 用真实墙面切线横移；方向按镜头右方对齐。
-      var tx = G.climbTx || -G.climbNy, ty = G.climbTy || G.climbNx;
-      var crx = Math.cos(G.camYaw * RAD), cry = -Math.sin(G.camYaw * RAD);
-      var sgn = (tx * crx + ty * cry) * rawR >= 0 ? 1 : -1;
-      var clx = G.x + tx * sgn * 1.35 * dt, cly = G.y + ty * sgn * 1.35 * dt;
-      G.x = clx; G.y = cly; G.stamina = Math.max(0, G.stamina - dt * 1.4 * csu);
-    }
-    if (G.z >= G.climbTop - 0.12) {
-      // 到墙顶：向墙内逐步找一块真实屋顶面并吸附高度，避免跨过窄屋脊落到另一侧或悬空。
-      var landed = false;
-      for (var ls = 0.35; ls <= 1.05; ls += 0.10) {
-        var lx = G.x - G.climbNx * ls, ly = G.y - G.climbNy * ls;
-        var rtop = roofAt(lx, ly);
-        if (rtop !== null && Math.abs(rtop - G.climbTop) < 1.8) {
-          G.x = lx; G.y = ly; G.z = rtop; landed = true; break;
-        }
-      }
-      if (!landed) { G.x -= G.climbNx * 0.50; G.y -= G.climbNy * 0.50; G.z = G.climbTop; }
-      G.climbing = false; G.grounded = true; G.onRoof = true;
-      G.vx = G.vy = G.vz = 0; G.climbCd = 0.25;
-      toast('翻上墙头');
-    }
-    if (G.climbing && rawF < -0.1 && G.z <= baseHeight(G.x, G.y) + 0.12) {
-      G.climbing = false; G.grounded = true; G.z = groundAt(G.x, G.y, G.z); G.climbCd = 0.2;
-    }
-    if (G.climbing && G.stamina <= 0) {
-      G.climbing = false; G.climbCd = 0.3; G.grounded = false;
-      toast('体力耗尽，抓不住了');
-    }
-    if (G.jumpBuf > 0) G.jumpBuf = Math.max(0, G.jumpBuf - dt);
-    if (G.landT > 0) G.landT -= dt;
-    if (G.attackT > 0) G.attackT -= dt;
-    if (G.attackCd > 0) G.attackCd -= dt;
-    G.gait += dt * (1.6 + (Math.abs(rawF) > 0.1 ? 2.2 : 0));
-    return;
-  } else {
-    if (G.grounded) G.gliding = false;
+  } else if (G.gliding) {
     /* 原神式冲刺：
        - 按住 Shift 持续冲刺并消耗体力；有 WASD 时朝镜头相对方向冲刺，只按 Shift 时自动朝镜头前方直跑。
        - 移动始终由 WASD 相对镜头控制（不再用 A/D 旋转镜头），松开即停、落地自动续冲。
@@ -934,10 +823,6 @@ function updateMovement(dt) {
       var bsp = 7.4 * effSpeed(c);
       targetVx = dirX * bsp; targetVy = dirY * bsp;
       accel = 26;
-      if (G.climbCd <= 0) {
-        var cw = findClimb(G.x, G.y, dirX, dirY);
-        if (cw) { startClimb(cw); return; }
-      }
     } else if (G.gliding) {
       var gx, gy;
       if (moving) { gx = inputX; gy = inputY; }
@@ -971,10 +856,6 @@ function updateMovement(dt) {
         targetVx = moving ? dirX * maxSp * mag : 0;
         targetVy = moving ? dirY * maxSp * mag : 0;
         accel = moving ? 16 : 20;
-      }
-      if (moving && G.grounded && G.climbCd <= 0) {
-        var w = findClimb(G.x, G.y, dirX, dirY);
-        if (w) { startClimb(w); return; }
       }
     }
   }
@@ -1102,7 +983,6 @@ function jump() {
     }
     return;
   }
-  if (G.climbing) { leaveClimb(true); return; }
   if (G.gliding) { G.gliding = false; return; }
   if (G.grounded || G.coyote > 0) { doJump(); return; }
   /* 空中按跳：像原神的滑翔翼一样打开叶子滑翔。 */
@@ -3548,6 +3428,101 @@ function drawMiniMap() {
 }
 
 /* ============================================================
+   14. 大地图 / 传送点
+   ============================================================ */
+var TELEPOTS = [];
+function buildTeleports() {
+  TELEPOTS = [];
+  var sp = getSpawns(), r = getReel();
+  for (var i = 0; i < sp.length; i++) {
+    TELEPOTS.push({ name: (r[i] && r[i].title) ? r[i].title : ('地点 ' + (i + 1)), x: sp[i][0], y: sp[i][1], z: sp[i][2] || 0 });
+  }
+  TELEPOTS.push({ name: '环岛拼装点', x: PLANE.x, y: PLANE.y, z: PLANE.z });
+  TELEPOTS.push({ name: '奶蛙家', x: FROG.x, y: FROG.y, z: FROG.z });
+}
+var bigMapOpen = false;
+function openBigMap() {
+  var el = $('hgBigMap'); if (!el) return;
+  bigMapOpen = true; el.classList.add('open');
+  var list = $('hgBigMapList'); if (list) {
+    list.innerHTML = '';
+    for (var i = 0; i < TELEPOTS.length; i++) {
+      (function (idx) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.innerHTML = TELEPOTS[idx].name + '<small>传送</small>';
+        b.onclick = function () { teleportTo(idx); };
+        list.appendChild(b);
+      })(i);
+    }
+  }
+  drawBigMap();
+}
+function closeBigMap() {
+  bigMapOpen = false;
+  var el = $('hgBigMap'); if (el) el.classList.remove('open');
+}
+function drawBigMap() {
+  var cv = $('hgBigMapCanvas'); if (!cv) return;
+  var c = cv.getContext('2d'), W = cv.width, H = cv.height;
+  c.clearRect(0, 0, W, H);
+  var ms = miniMapSmall || miniMapImage;
+  if (ms) { try { c.drawImage(ms, 0, 0, W, H); } catch (e) {} }
+  else { c.fillStyle = '#0b1119'; c.fillRect(0, 0, W, H); }
+  var now = performance.now();
+  for (var i = 0; i < TELEPOTS.length; i++) {
+    var t = TELEPOTS[i];
+    var mx = (t.x + 1728) * (W / 3456), my = (1248 - t.y) * (H / 2496);
+    var pulse = 5 + 2.4 * Math.abs(Math.sin(now / 420 + i));
+    c.beginPath(); c.arc(mx, my, pulse + 5, 0, PI * 2);
+    c.fillStyle = 'rgba(255,212,94,.16)'; c.fill();
+    c.beginPath(); c.arc(mx, my, 5.2, 0, PI * 2);
+    c.fillStyle = '#ffd45e'; c.fill();
+    c.strokeStyle = 'rgba(20,16,33,.9)'; c.lineWidth = 1.6; c.stroke();
+    c.fillStyle = 'rgba(255,244,214,.92)';
+    c.font = '600 20px Bahnschrift,system-ui,sans-serif';
+    c.textAlign = 'center';
+    c.fillText(t.name, mx, my - 12);
+  }
+  var px = (G.x + 1728) * (W / 3456), py = (1248 - G.y) * (H / 2496);
+  c.save();
+  c.translate(px, py); c.rotate(G.yaw * RAD);
+  c.beginPath(); c.moveTo(0, -16); c.lineTo(11, 12); c.lineTo(0, 7); c.lineTo(-11, 12); c.closePath();
+  c.fillStyle = '#7ef29a'; c.fill();
+  c.strokeStyle = 'rgba(20,16,33,.9)'; c.lineWidth = 2.4; c.stroke();
+  c.restore();
+}
+function teleportTo(i) {
+  var t = TELEPOTS[i]; if (!t) return;
+  if (G.riding || G.pilot || G.onFrog) { toast('先下车 / 下飞机 / 下蛙再传送'); return; }
+  G.x = t.x; G.y = t.y; G.z = t.z;
+  G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = true; G.gliding = false; G.sprinting = false;
+  closeBigMap();
+  toast('已传送到「' + t.name + '」');
+}
+function initBigMap() {
+  var mini = $('hgMini');
+  if (mini) mini.addEventListener('click', function (e) { e.stopPropagation(); openBigMap(); });
+  var close = $('hgBigMapClose');
+  if (close) close.addEventListener('click', closeBigMap);
+  var cv = $('hgBigMapCanvas');
+  if (cv) cv.addEventListener('click', function (e) {
+    var r = cv.getBoundingClientRect();
+    var mx = (e.clientX - r.left) / r.width * cv.width;
+    var my = (e.clientY - r.top) / r.height * cv.height;
+    var best = -1, bd = 42 * 42;
+    for (var i = 0; i < TELEPOTS.length; i++) {
+      var t = TELEPOTS[i];
+      var dx = (t.x + 1728) * (cv.width / 3456) - mx, dy = (1248 - t.y) * (cv.height / 2496) - my;
+      var d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best >= 0) teleportTo(best);
+    else toast('点击发光的传送点瞬移');
+  });
+}
+
+/* ============================================================
    13. 开场 / 选猫 / 开始
    ============================================================ */
 var landingRends = [], landingAnim = 0, landingLast = 0;
@@ -3995,7 +3970,7 @@ function update(dt, now) {
     updateCamera(dt);
     updatePlace(now);
     if (window.CatChaos) CatChaos.update(dt, now / 1000);
-    if (now - G.hudLast > 85) { G.hudLast = now; renderHud(); updateCrosshair(); drawMiniMap(); }
+    if (now - G.hudLast > 85) { G.hudLast = now; renderHud(); updateCrosshair(); drawMiniMap(); if (bigMapOpen) drawBigMap(); }
     syncEngineView();
     return;
   }
@@ -4024,6 +3999,7 @@ function update(dt, now) {
     renderHud();
     updateCrosshair();
     drawMiniMap();
+    if (bigMapOpen) drawBigMap();
   }
   syncEngineView();
 }
@@ -4120,6 +4096,8 @@ function boot() {
   });
   document.title = '华农猫模拟器 · SCAU 开放世界';
   initMiniMap();
+  buildTeleports();
+  initBigMap();
   buildRoster();
   buildSelectors();
   animateLanding(performance.now());
