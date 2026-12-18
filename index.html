@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#070a0f">
-<meta name="description" content="华农猫模拟器：在真实华南农业大学五山校区 3D 地图里当一只猫，清理垃圾、拆公物、升通缉、甩校卫队无人机，还能骑共享电动车逛校园。保留 Vuena 毛绒猫模型，重写控制器、相机、碰撞与全部游戏界面。">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1"><meta name="theme-color" content="#070a0f">
+<meta name="description" content="华农猫模拟器">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2730%27 fill=%27%23ffd34e%27/%3E%3Ccircle cx=%2720%27 cy=%2723%27 r=%276%27 fill=%27%23070a0f%27/%3E%3Ccircle cx=%2744%27 cy=%2723%27 r=%276%27 fill=%27%23070a0f%27/%3E%3Ccircle cx=%2732%27 cy=%2736%27 r=%2713%27 fill=%27%23070a0f%27/%3E%3C/svg%3E">
 <title>华农猫模拟器 · SCAU 开放世界</title>
 <style>/* SPDX-License-Identifier: MIT */
@@ -2735,8 +2735,7 @@ document.onfullscreenchange=()=>buttonState('fullscreen',document.fullscreenElem
 window.onresize=()=>{if(cycle)setBikeView(cycle,0);if(mode)request()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseMotion();renderer?.rest()}else if(mode)request()});
 $('pins').hidden=true;setTimeout(()=>toggle(true).then(()=>{if(mode)mountRide(initialRide())}),25);
-</script>
-<style id="hgStyle">/* ============================================================
+</script><style id="hgStyle">/* ============================================================
    华农猫模拟器 v2.4 — 统一界面系统
    一套纸张/墨绿/朱红设计语言贯穿：开场、加载、HUD、面板、手机端。
    ============================================================ */
@@ -3130,6 +3129,19 @@ body.mobile-mode #hgJoy{display:block}
 body.mobile-mode .hg-hint{display:none}
 body.mobile-mode #hgRidePrompt.on{display:none}
 body.mobile-mode .hg-quit{display:none}
+/* 刘海屏安全区：HUD 面板不被状态栏/刘海遮挡。 */
+body.mobile-mode .hg-left{top:max(10px, env(safe-area-inset-top, 0px))}
+body.mobile-mode .hg-right{top:max(10px, env(safe-area-inset-top, 0px))}
+body.mobile-mode #hgAbilities{bottom:max(10px, env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgJoy{bottom:calc(168px + env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgMini{bottom:max(10px, env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgToast{bottom:calc(74px + env(safe-area-inset-bottom, 0px))}
+/* 小屏摇杆缩小，避免遮挡过多画面。 */
+@media(max-width:420px){
+  body.mobile-mode #hgJoy{width:96px;height:96px;left:10px;bottom:calc(158px + env(safe-area-inset-bottom, 0px))}
+}
+/* 防双击缩放（不影响单指拖拽和摇杆）。 */
+#world, #catLayer{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <canvas id="catLayer"></canvas>
@@ -13066,9 +13078,18 @@ function bindUi() {
   for (var i = 0; i < buttons.length; i++) {
     (function (b) {
       var act = b.dataset.act;
-      if (act === 'jump') b.onclick = function () { jump(); };
+      if (act === 'jump') {
+        b.onclick = function () { jump(); };
+        b.addEventListener('pointerdown', function (e) { e.preventDefault(); G.touchJump = true; });
+        b.addEventListener('pointerup', function () { G.touchJump = false; });
+        b.addEventListener('pointercancel', function () { G.touchJump = false; });
+        b.addEventListener('pointerleave', function () { G.touchJump = false; });
+      }
       else if (act === 'attack' || act === 'attackBtn') b.onclick = function () { attack(); };
-      else if (act === 'stand') b.onclick = function () { toggleUpright(); };
+      else if (act === 'stand') b.onclick = function () {
+        if (G.riding || G.pilot || G.onFrog) toggleRide();
+        else toggleUpright();
+      };
       else if (act === 'view') b.onclick = function () { toggleView(); };
       else if (act === 'cat') b.onclick = function () { setCat((G.cat + 1) % Math.max(1, COATS.length)); };
       else if (act === 'sound') b.onclick = function () { meow(1); };
@@ -13160,10 +13181,13 @@ function frame(now) {
   if (now - G._fpsT > 1000) {
     G.fps = Math.round(G._fpsN * 1000 / (now - G._fpsT));
     G._fpsT = now; G._fpsN = 0;
-    /* 弱显卡防卡顿：FPS 持续偏低时自动降一次画质（一次性、不振荡）。 */
+    /* 弱显卡防卡顿：FPS 持续偏低时自动降一次画质（一次性、不振荡）。
+       FPS 恢复后迟滞升回，避免在阈值附近反复跳变。 */
     if (G.running && G.fps > 0) {
       if (G.fps < 24) G._low = (G._low || 0) + 1; else if (G.fps > 50) G._low = 0;
       if (G._low >= 3 && HG_QUAL > 0.7) { hgSetQuality(0.7); G._low = 0; }
+      if (G.fps > 50) G._hi = (G._hi || 0) + 1; else G._hi = 0;
+      if (G._hi >= 600 && HG_QUAL < 1) { hgSetQuality(1, true); G._hi = 0; }
     }
   }
   update(dt, now);
@@ -13220,6 +13244,22 @@ function boot() {
   applyMobileMode();
   window.addEventListener('resize', applyMobileMode);
   window.addEventListener('orientationchange', applyMobileMode);
+  /* iOS Safari 要求 AudioContext 在用户手势内 resume；首次 pointerdown 解锁音频。 */
+  function _hgUnlockAudio() {
+    try { audio(); } catch (e) {}
+    window.removeEventListener('pointerdown', _hgUnlockAudio);
+    window.removeEventListener('keydown', _hgUnlockAudio);
+  }
+  window.addEventListener('pointerdown', _hgUnlockAudio);
+  window.addEventListener('keydown', _hgUnlockAudio);
+  /* 后台标签暂停音乐，省电。 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      try { var ac = window._hgAC; if (ac && ac.state === 'running') ac.suspend(); } catch (e) {}
+    } else {
+      try { var ac2 = window._hgAC; if (ac2 && ac2.state === 'suspended') ac2.resume(); } catch (e) {}
+    }
+  });
   document.title = '华农猫模拟器 · SCAU 开放世界';
   initMiniMap();
   buildRoster();
@@ -13400,5 +13440,4 @@ window.catRenderer = catRenderer;
 
 
 </script>
-
 </body></html>

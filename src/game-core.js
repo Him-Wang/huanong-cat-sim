@@ -3933,9 +3933,18 @@ function bindUi() {
   for (var i = 0; i < buttons.length; i++) {
     (function (b) {
       var act = b.dataset.act;
-      if (act === 'jump') b.onclick = function () { jump(); };
+      if (act === 'jump') {
+        b.onclick = function () { jump(); };
+        b.addEventListener('pointerdown', function (e) { e.preventDefault(); G.touchJump = true; });
+        b.addEventListener('pointerup', function () { G.touchJump = false; });
+        b.addEventListener('pointercancel', function () { G.touchJump = false; });
+        b.addEventListener('pointerleave', function () { G.touchJump = false; });
+      }
       else if (act === 'attack' || act === 'attackBtn') b.onclick = function () { attack(); };
-      else if (act === 'stand') b.onclick = function () { toggleUpright(); };
+      else if (act === 'stand') b.onclick = function () {
+        if (G.riding || G.pilot || G.onFrog) toggleRide();
+        else toggleUpright();
+      };
       else if (act === 'view') b.onclick = function () { toggleView(); };
       else if (act === 'cat') b.onclick = function () { setCat((G.cat + 1) % Math.max(1, COATS.length)); };
       else if (act === 'sound') b.onclick = function () { meow(1); };
@@ -4027,10 +4036,13 @@ function frame(now) {
   if (now - G._fpsT > 1000) {
     G.fps = Math.round(G._fpsN * 1000 / (now - G._fpsT));
     G._fpsT = now; G._fpsN = 0;
-    /* 弱显卡防卡顿：FPS 持续偏低时自动降一次画质（一次性、不振荡）。 */
+    /* 弱显卡防卡顿：FPS 持续偏低时自动降一次画质（一次性、不振荡）。
+       FPS 恢复后迟滞升回，避免在阈值附近反复跳变。 */
     if (G.running && G.fps > 0) {
       if (G.fps < 24) G._low = (G._low || 0) + 1; else if (G.fps > 50) G._low = 0;
       if (G._low >= 3 && HG_QUAL > 0.7) { hgSetQuality(0.7); G._low = 0; }
+      if (G.fps > 50) G._hi = (G._hi || 0) + 1; else G._hi = 0;
+      if (G._hi >= 600 && HG_QUAL < 1) { hgSetQuality(1, true); G._hi = 0; }
     }
   }
   update(dt, now);
@@ -4087,6 +4099,22 @@ function boot() {
   applyMobileMode();
   window.addEventListener('resize', applyMobileMode);
   window.addEventListener('orientationchange', applyMobileMode);
+  /* iOS Safari 要求 AudioContext 在用户手势内 resume；首次 pointerdown 解锁音频。 */
+  function _hgUnlockAudio() {
+    try { audio(); } catch (e) {}
+    window.removeEventListener('pointerdown', _hgUnlockAudio);
+    window.removeEventListener('keydown', _hgUnlockAudio);
+  }
+  window.addEventListener('pointerdown', _hgUnlockAudio);
+  window.addEventListener('keydown', _hgUnlockAudio);
+  /* 后台标签暂停音乐，省电。 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      try { var ac = window._hgAC; if (ac && ac.state === 'running') ac.suspend(); } catch (e) {}
+    } else {
+      try { var ac2 = window._hgAC; if (ac2 && ac2.state === 'suspended') ac2.resume(); } catch (e) {}
+    }
+  });
   document.title = '华农猫模拟器 · SCAU 开放世界';
   initMiniMap();
   buildRoster();

@@ -392,4 +392,17 @@ body.mobile-mode #hgJoy{display:block}
 body.mobile-mode .hg-hint{display:none}
 body.mobile-mode #hgRidePrompt.on{display:none}
 body.mobile-mode .hg-quit{display:none}
+/* 刘海屏安全区：HUD 面板不被状态栏/刘海遮挡。 */
+body.mobile-mode .hg-left{top:max(10px, env(safe-area-inset-top, 0px))}
+body.mobile-mode .hg-right{top:max(10px, env(safe-area-inset-top, 0px))}
+body.mobile-mode #hgAbilities{bottom:max(10px, env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgJoy{bottom:calc(168px + env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgMini{bottom:max(10px, env(safe-area-inset-bottom, 0px))}
+body.mobile-mode #hgToast{bottom:calc(74px + env(safe-area-inset-bottom, 0px))}
+/* 小屏摇杆缩小，避免遮挡过多画面。 */
+@media(max-width:420px){
+  body.mobile-mode #hgJoy{width:96px;height:96px;left:10px;bottom:calc(158px + env(safe-area-inset-bottom, 0px))}
+}
+/* 防双击缩放（不影响单指拖拽和摇杆）。 */
+#world, #catLayer{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
