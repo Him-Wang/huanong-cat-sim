@@ -25,6 +25,7 @@ function applyMobileMode() {
   HG_DPR = (HG_MOBILE ? 1.0 : 1.25) * HG_QUAL;
   document.body.classList.toggle('mobile-mode', HG_MOBILE);
   VEHICLE_RENDER_DIST = Math.max(20, (HG_MOBILE ? 30 : 42) * (HG_QUAL < 1 ? 0.72 : 1));
+  HUD_MS = HG_MOBILE ? 130 : 85;
   /* 标题字号交给 CSS 的 clamp/媒体查询统一管理，避免内联样式覆盖响应式布局。 */
 }
 try {
@@ -56,6 +57,8 @@ var RIDE_SCOOTER_FWD = 0.48;
 var VEHICLE_R = 0.42;
 var RIDE_TOP_SPEED = 9.6, RIDE_BOOST_SPEED = 14.0;
 var VEHICLE_RENDER_DIST = 42;
+/* HUD/小地图刷新间隔：手机端降档省 DOM 与 Canvas 重绘开销。 */
+var HUD_MS = 85;
 /* 牌坊门前环岛与飞机/奶蛙常量 */
 var PLANE_ROUNDABOUT = { x: -134.5, y: -522.0 };
 var PLANE_HOME = { x: -128.8, y: -522.0 };
@@ -77,14 +80,14 @@ var G = {
   camDist: 4.0, camDistTarget: 4.0, camArm: 4.0, camSprintKick: 0,
   vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, jumpBuf: 0,
   speed: 0, sprinting: false, sprintLock: false, sprintExhausted: false, sprintRegenT: 0, stamina: 100,
-  climbing: false, gliding: false, onRoof: false,
+  gliding: false, onRoof: false,
   roofMap: null, wallMap: null, shakeT: 0, shakeMax: 0, shakeAmp: 0, hitStopT: 0,
   riding: null, battery: 100, nearestRide: null, ridePrevDist: 4.0, rideMesh: null, rideThrottle: 0, catOccluded: false,
   onFrog: false, pilot: false, planeGrounded: true, parts: { wing: false, engine: false, tail: false }, planeBuilt: false, frogFound: false,
   upright: null, gait: 0, landT: 0, attackT: 0, attackCd: 0, lastDragAt: -1e9,
   health: 100, heat: 0, stars: 0, lastBadAt: -1e9, lastHurtAt: -1e9, invuln: 0,
   drones: [], fish: 0, merit: 0, breaks: 0,
-  combo: 0, comboUntil: 0, mintUntil: 0, _wasOnRoof: false,
+  combo: 0, comboUntil: 0, mintUntil: 0,
   missionIdx: 0, missionProgress: 0, missionEvadeArmed: false,
   touchSprint: false, started: false, lastFrame: performance.now(),
   lastCam: null, labelLast: 0, hudLast: 0, miniLast: 0, lastEngineRequest: 0,
@@ -441,7 +444,8 @@ function updateOcclusion(eye) {
   }
   for (i = 0; i < PEOPLE.length; i++) {
     var p = PEOPLE[i];
-    p.occluded = sightBlocked(eye[0], eye[1], p.x, p.y, ez, p.z + p.height * 0.55);
+    d = Math.hypot(p.x - eye[0], p.y - eye[1]);
+    p.occluded = d < 40 && sightBlocked(eye[0], eye[1], p.x, p.y, ez, p.z + p.height * 0.55);
   }
   if (G.riding) G.riding.occluded = G.catOccluded;
 }
@@ -615,7 +619,7 @@ function syncEngineView() {
        不再依赖引擎自己的 rAF 合并请求——它会让校园 30fps、猫 60fps，产生撕裂和抽搐。 */
     /* movingArg 决定引擎的地形流式预算（moving=true 会压到最低 LOD → 站立时脚下地面不生成）。
        这里按“真实是否在移动”传：静止/慢走时用满预算把周围地形加载出来，跑动时才降档保帧率。 */
-    var engMoving = Math.abs(G.speed) > 0.25 || !!G.climbing || !!G.gliding || !!G.riding;
+    var engMoving = Math.abs(G.speed) > 0.25 || !!G.gliding || !!G.riding;
     if (rawCampusDraw && window.campusRenderer) {
       var t0 = performance.now();
       rawCampusDraw.call(window.campusRenderer, view, seasonArg, engMoving, 0, minutesArg, null);
@@ -641,7 +645,11 @@ function renderOverlay(viewArg, cycleArg) {
   ];
   var V = lookAt(eye, [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]], [0, 0, 1]);
   var distToCat = Math.hypot(eye[0] - G.x, eye[1] - G.y, eye[2] - (G.z + cameraFocusHeight()));
-  G.catOccluded = sightBlocked(eye[0], eye[1], G.x, G.y, eye[2], G.z + cameraFocusHeight());
+  /* 遮挡检测是逐点射线步进，帧率敏感：约 90ms 查一次足够（遮挡随镜头缓慢变化）。 */
+  if (!G.catOccLast || performance.now() - G.catOccLast > 90) {
+    G.catOccLast = performance.now();
+    G.catOccluded = sightBlocked(eye[0], eye[1], G.x, G.y, eye[2], G.z + cameraFocusHeight());
+  }
   for (var oi = 0; oi < ITEMS.length; oi++) {
     var oit = ITEMS[oi];
     if (oit._prop) oit._prop.visible = !oit.broken && !oit.occluded;
@@ -652,7 +660,7 @@ function renderOverlay(viewArg, cycleArg) {
     if (opp.shadow) opp.shadow.visible = !opp.occluded;
   }
   /* 镜头贴墙时手臂可能收得很短，只要没缩到猫身体里就继续显示；攀爬时也不因遮挡检查隐藏。 */
-  var catVisible = G.view === 3 && distToCat > 0.40 && (G.climbing || !G.catOccluded);
+  var catVisible = G.view === 3 && distToCat > 0.40 && !G.catOccluded;
   var spd = Math.abs(G.speed);
   var riding = !!G.riding;
   var catX = G.x, catY = G.y, catZ = G.z + rideLift();
@@ -682,8 +690,7 @@ function renderOverlay(viewArg, cycleArg) {
     tilt: (riding || G.pilot || G.onFrog) ? 0 : (!G.grounded ? clamp(G.vz * 0.045, -0.24, 0.20) : (G.sprinting ? -0.18 : 0)),
     land: G.landT > 0 ? G.landT / 0.18 : 0,
     attack: !riding && !G.pilot && !G.onFrog && G.attackT > 0,
-    upright: (riding || G.climbing || G.pilot || G.onFrog) ? true : G.upright,
-    climbing: G.climbing,
+    upright: (riding || G.pilot || G.onFrog) ? true : G.upright,
     gliding: G.gliding,
     model: G.model,
     ground: G.pilot ? PLANE.z : (G.onFrog ? FROG.z : groundAt(G.x, G.y, G.z)),
@@ -724,7 +731,7 @@ function renderOverlay(viewArg, cycleArg) {
 function updateShadowDOM(Pm, V, dist) {
   var el = $('catShadow');
   if (!el) return;
-  if (G.view !== 3 || dist < 0.70 || (G.catOccluded && !G.climbing)) { el.style.opacity = '0'; return; }
+  if (G.view !== 3 || dist < 0.70 || G.catOccluded) { el.style.opacity = '0'; return; }
   var sxp = G.x, syp = G.y;
   if (G.riding) { var shr = G.yaw * RAD; sxp += Math.sin(shr) * RIDE_SCOOTER_FWD; syp += Math.cos(shr) * RIDE_SCOOTER_FWD; }
   var s = projectPoint(Pm, V, [sxp, syp, groundAt(sxp, syp, G.z) + 0.012]);
@@ -1511,10 +1518,9 @@ function startPilot() {
   if (!PLANE.built || G.pilot) return;
   if (G.riding) endRide(true);
   if (G.onFrog) return;
-  if (G.climbing) return;
   if (Math.hypot(PLANE.x - G.x, PLANE.y - G.y) > 5.2) { toast('走近环岛旁的飞机再按 R 登机'); return; }
   if (Math.abs(PLANE.z - G.z) > 3.2) { toast('先走到飞机旁边'); return; }
-  G.pilot = true; G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = true; G.gliding = false; G.climbing = false; G.sprinting = false;
+  G.pilot = true; G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = true; G.gliding = false; G.sprinting = false;
   G.x = PLANE.x; G.y = PLANE.y; G.z = PLANE.z; G.yaw = PLANE.yaw;
   PLANE.airborne = false; PLANE.speed = 0; PLANE.vz = 0;
   G.camYaw = PLANE.yaw; G.camDistTarget = 5.8; G.pitch = 16 * RAD;
@@ -1629,7 +1635,7 @@ function startFrogRide() {
   if (Math.hypot(FROG.x - G.x, FROG.y - G.y) > 4.6) { toast('再靠近奶蛙一点'); return; }
   G.onFrog = true; G.frogFound = true;
   G.x = FROG.x; G.y = FROG.y; G.z = FROG.z;
-  G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = true; G.climbing = false; G.gliding = false;
+  G.vx = G.vy = G.vz = 0; G.speed = 0; G.grounded = true; G.gliding = false;
   FROG.rideDist = 0; FROG.laughBurst = 1.0; FROG._rideMission = false;
   frogLaugh(0.8);
   showBanner('奶蛙坐骑', 'WASD 移动 · Shift 狂奔 · Space 大跳 · R 下来');
@@ -1924,6 +1930,7 @@ function startRide(veh) {
   refreshRideButtons();
   updateCrosshair();
   renderHud(true);
+  missionEvent('ride');
   toast('骑上' + veh.name + ' · W 加速 · A/D 转向 · Shift 加速 · R 下车');
 }
 function endRide(force) {
@@ -2160,7 +2167,7 @@ function choosePersonTarget(p) {
   p.targetX = p.homeX; p.targetY = p.homeY;
 }
 function startProactiveApproach(now) {
-  if (DIALOG.open || G.riding || G.climbing || G.onRoof) return null;
+  if (DIALOG.open || G.riding || G.onRoof) return null;
   var cand = null, cd = 1e9;
   for (var i = 0; i < PEOPLE.length; i++) {
     var p = PEOPLE[i];
@@ -2243,7 +2250,7 @@ function updatePeople(dt, now) {
         G.merit += 1; if (gotFish) G.fish += 1;
         toast(np.name + ' 主动过来蹭了蹭你 · 猫德 +1' + (gotFish ? ' · 小鱼干 +1' : ''));
         renderHud(true);
-      } else if (G.riding || G.climbing || G.onRoof || now - np.approachStart > 10000 ||
+      } else if (G.riding || G.onRoof || now - np.approachStart > 10000 ||
                  Math.hypot(np.x - np.homeX, np.y - np.homeY) > 22) {
         np.approach = false; np.idle = 0; choosePersonTarget(np);
       } else {
@@ -2611,7 +2618,7 @@ var MISSIONS = [
   { type: 'bad', goal: 4, title: '大闹华农', desc: '再拆 4 件公物，把通缉拉满。', reward: 110 },
   { type: 'good', goal: 4, title: '猫德修复', desc: '清理 4 件垃圾，顺手把通缉降下来。', reward: 70 },
   { type: 'pickup', goal: 3, title: '校园寻宝', desc: '去捡 3 个发光补给（小鱼干 / 猫薄荷 / 猫罐头），靠近自动拾取。', reward: 70 },
-  { type: 'climb', goal: 1, title: '屋顶侦察', desc: '按住 Shift 冲刺撞向墙面爬上去，翻上任意屋顶看看。', reward: 90 },
+  { type: 'ride', goal: 1, title: '兜风小蓝', desc: '走近一辆共享电动车按 R 骑上它，在校园里兜一圈。', reward: 90 },
   { type: 'pickup', goal: 4, title: '补给达人', desc: '再捡 4 个发光补给，猫薄荷加速等你来拿。', reward: 95 },
   { type: 'part', goal: 3, title: '飞机零件', desc: '在牌坊周边找回 3 件发光飞机零件（机翼 / 引擎 / 尾翼），小地图有金点。', reward: 90 },
   { type: 'plane', goal: 1, title: '环岛拼装', desc: '集齐零件后走到牌坊门前的环岛拼装飞机，靠近按 R 登机起飞。', reward: 140 },
@@ -3970,13 +3977,11 @@ function update(dt, now) {
     updateCamera(dt);
     updatePlace(now);
     if (window.CatChaos) CatChaos.update(dt, now / 1000);
-    if (now - G.hudLast > 85) { G.hudLast = now; renderHud(); updateCrosshair(); drawMiniMap(); if (bigMapOpen) drawBigMap(); }
+    if (now - G.hudLast > HUD_MS) { G.hudLast = now; renderHud(); updateCrosshair(); drawMiniMap(); if (bigMapOpen) drawBigMap(); }
     syncEngineView();
     return;
   }
   updateMovement(dt);
-  if (G.onRoof && !G._wasOnRoof) missionEvent('climb');
-  G._wasOnRoof = G.onRoof;
   for (var rv = 0; rv < VEHICLES.length; rv++) {
     var rvv = VEHICLES[rv];
     if (rvv !== G.riding && !rvv.hidden && rvv.battery < 100) rvv.battery = Math.min(100, rvv.battery + dt * 4.0);
@@ -3994,7 +3999,7 @@ function update(dt, now) {
   updatePursuit(dt, now);
   missionTick();
   if (window.CatChaos) CatChaos.update(dt, now / 1000);
-  if (now - G.hudLast > 85) {
+  if (now - G.hudLast > HUD_MS) {
     G.hudLast = now;
     renderHud();
     updateCrosshair();
@@ -4183,7 +4188,7 @@ if (HG_DEBUG) window.__hg = {
       fish: G.fish, merit: G.merit, breaks: G.breaks, fps: G.fps, dents: G.dents || 0, hitStop: +(G.hitStopT || 0).toFixed(3), upgrades: { speed: upLv('speed'), jump: upLv('jump'), power: upLv('power'), luck: upLv('luck'), stamina: upLv('stamina') },
       combo: G.combo, comboLeft: Math.max(0, Math.round(G.comboUntil - performance.now())), mintLeft: Math.max(0, Math.round(G.mintUntil - performance.now())), pickups: PICKUPS.length,
       frameCount: G.frameCount, engineDraws: G.engineDraws,
-      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, climbing: G.climbing, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, wallMapReady: !!G.wallMap, wallPoints: G.wallMap ? G.wallMap.n : 0, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
+      riding: !!G.riding, battery: G.battery, vehicles: VEHICLES.length, people: PEOPLE.length, peopleTarget: PEOPLE_TARGET, items: ITEMS.length, catOccluded: G.catOccluded, sprintLock: G.sprintLock, sprinting: G.sprinting, stamina: G.stamina, gliding: G.gliding, onRoof: G.onRoof, roofMapReady: !!G.roofMap, wallMapReady: !!G.wallMap, wallPoints: G.wallMap ? G.wallMap.n : 0, climbTop: G.climbTop, occludedItems: ITEMS.filter(function (it) { return it.occluded; }).length, occludedVehicles: VEHICLES.filter(function (v) { return v.occluded; }).length, occludedPeople: PEOPLE.filter(function (p) { return p.occluded; }).length,
       nearestRide: G.nearestRide ? Math.hypot(G.nearestRide.x - G.x, G.nearestRide.y - G.y) : null,
       nearRide: (function () { var v = nearestVehicle(6.0); return v ? Math.hypot(v.x - G.x, v.y - G.y) : null; })(),
       sprintExhausted: !!G.sprintExhausted, sprintRegenT: +(G.sprintRegenT || 0).toFixed(2),

@@ -133,7 +133,23 @@
     tail.position.set(0.16, -0.255, 0.145);
     g.add(tail);
 
-    g.userData = { body: body, eyes: eyes, legs: legs };
+    /* 滑翔小翅膀：平时收拢在背上不可见，滑翔时展开并扇动。 */
+    var matWing = new THREE.MeshStandardMaterial({ color: 0xF2E2C4, roughness: 0.85, metalness: 0.0, side: THREE.DoubleSide });
+    var wings = new THREE.Group();
+    [-1, 1].forEach(function (sgn) {
+      var wg = new THREE.Group();
+      wg.userData.sgn = sgn;
+      var wm = mesh(new THREE.SphereGeometry(0.13, 12, 10), matWing);
+      wm.scale.set(1.15, 0.15, 0.9);
+      wm.position.set(sgn * 0.10, 0.02, 0.06);
+      wg.add(wm);
+      wg.position.set(sgn * 0.165, -0.02, 0.42);
+      wings.add(wg);
+    });
+    wings.visible = false;
+    g.add(wings);
+
+    g.userData = { body: body, eyes: eyes, legs: legs, wings: wings };
     return g;
   }
 
@@ -359,7 +375,11 @@
       }
       var isNaimao = (ci === 3);
       this.pivot.visible = !o.hideCat && !isNaimao;
-      if (this.naimao) this.naimao.visible = isNaimao && !o.hideCat;
+      if (this.naimao) {
+        this.naimao.visible = isNaimao && !o.hideCat;
+        var nmWings = this.naimao.userData && this.naimao.userData.wings;
+        if (nmWings) nmWings.visible = isNaimao && !o.hideCat && !!o.gliding;
+      }
 
       var speed = Math.abs(o.speed || 0);
       var coatMeta = global.Cat3D.COATS && global.Cat3D.COATS[ci];
@@ -464,6 +484,13 @@
       } else {
         nm.rotation.y = 0;
         nm.scale.setScalar(1);
+      }
+      if (ud.wings && o.gliding) {
+        var fl = Math.sin(t * 8) * 0.30;
+        for (var wi = 0; wi < ud.wings.children.length; wi++) {
+          var wg = ud.wings.children[wi];
+          wg.rotation.y = wg.userData.sgn * (0.45 + fl);
+        }
       }
     }
 
